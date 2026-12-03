@@ -62,7 +62,7 @@ export function HelpPanel({ page, onClose, initialTab = "page" }: { page: string
       <aside className="help-drawer" role="dialog" aria-label={t("help.title")}>
         <div className="row">
           <h2 className="grow"><Icon name="info" /> {t("help.title")}</h2>
-          <button className="btn ghost icon-btn" onClick={onClose}>×</button>
+          <button className="btn ghost icon-btn" onClick={onClose} title={t("toast.close")} aria-label={t("toast.close")}>×</button>
         </div>
         <div className="chips">
           {TABS.map((x) => (

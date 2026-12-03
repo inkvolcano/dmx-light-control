@@ -138,9 +138,11 @@ export function ChaseEditor({ initial, target: initialTarget, onClose }: { initi
   // ------------------------------------------------ painting
   const paintValue = useRef<string | null | undefined>(undefined);
   useEffect(() => {
+    // also on cancel (no pointerup follows): else the next touch, even a scroll, went on painting
     const up = () => (paintValue.current = undefined);
     window.addEventListener("pointerup", up);
-    return () => window.removeEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
   }, []);
   const setCell = (si: number, col: number, v: string | null, record: boolean) => {
     const steps = c.steps.map((s, i) => (i !== si ? s : { ...s, colors: s.colors.map((x, k) => (k === col ? v : x)) }));
@@ -224,7 +226,7 @@ export function ChaseEditor({ initial, target: initialTarget, onClose }: { initi
           <button className="btn sm ghost" disabled={!history.length} onClick={undo} title={t("ch.undo")}><Icon name="undo" /></button>
           <button className="btn sm ghost" disabled={!future.length} onClick={redo} title={t("ch.redo")}><Icon name="redo" /></button>
           <button className={"btn sm toggle" + (showHelp ? " active" : "")} onClick={() => setShowHelp(!showHelp)}><Icon name="info" /> {t("help.button")}</button>
-          <button className="btn ghost icon-btn" onClick={close} title={t("ch.close")}>×</button>
+          <button className="btn ghost icon-btn" onClick={close} title={t("ch.close")} aria-label={t("ch.close")}>×</button>
         </div>
 
         {showHelp && (

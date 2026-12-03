@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type AppSettings, type OutputSettings } from "../api";
 import { useT } from "../i18n";
-import { useLive, useShow } from "../store";
+import { currentSettings, useLive, useShow } from "../store";
 import { Help } from "./Help";
 
 /** Which outputs send DMX: the USB dongle, Art-Net and sACN (any combination). */
@@ -17,8 +17,22 @@ export function OutputsCard({ settings, save }: { settings: AppSettings; save: (
   useEffect(() => setDraft(o), [oKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api.networkAddresses().then(setAddresses).catch(() => {}); }, []);
 
-  const set = (c: Partial<OutputSettings>) => save({ outputs: { ...o, ...c } });
-  const commit = () => save({ outputs: draft });
+  // Merge into the newest local copy: typing a host and then ticking a box sent the box with the old host
+  // (the blur-save was still on its way), so the typed host was lost.
+  const set = (c: Partial<OutputSettings>) => save({ outputs: { ...currentSettings().outputs, ...c } });
+  const int = (v: number, min: number, max: number, fallback: number) => (Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : fallback);
+  const commit = () => {
+    // only the typed fields, kept in range (sACN universe 0 or priority 255 were accepted and sent to the server)
+    const typed = {
+      artNetHost: draft.artNetHost.trim(),
+      artNetUniverse: int(draft.artNetUniverse, 0, 32767, o.artNetUniverse),
+      sacnUniverse: int(draft.sacnUniverse, 1, 63999, o.sacnUniverse),
+      sacnUnicast: draft.sacnUnicast.trim(),
+      sacnPriority: int(draft.sacnPriority, 0, 200, o.sacnPriority),
+    };
+    setDraft({ ...draft, ...typed });
+    set(typed);
+  };
   const status = (name: string) => outputs.find((x) => x.name === name);
   const Line = ({ name }: { name: string }) => {
     const s = status(name);

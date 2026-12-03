@@ -25,6 +25,28 @@ public class FixtureTests
     }
 
     [Fact]
+    public void AHandMadeTypeWithoutChannelsDoesNotBreakTheRig()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "dmx-fixtures-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "bad.json"),
+                "{\"id\":\"bad\",\"modes\":[{\"name\":\"3ch\",\"footprint\":3,\"channels\":null}]}");
+            File.WriteAllText(Path.Combine(dir, "half.json"),
+                "{\"id\":\"half\",\"modes\":[{\"name\":\"a\",\"footprint\":3,\"channels\":null}," +
+                "{\"name\":\"b\",\"channels\":[{\"number\":1,\"kind\":\"red\"},null]}]}");
+            FixtureLibrary lib = FixtureLibrary.Load(dir);
+            Assert.Null(lib.Find("bad"));
+            Assert.Equal("b", Assert.Single(lib.Find("half").Modes).Name);
+            Rig rig = Rig.Build(new[] { new PatchedFixture { Id = "x", TypeId = "half", Mode = "a" } }, lib);
+            Assert.Single(rig.Fixtures);                         // the missing mode falls back to the one that works
+            FrameBuilder.Build(rig, new ShowState(), 0);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void SgmP2ModesFromTheDmxChart()
     {
         FixtureType t = Lib.Find("sgm-p2");

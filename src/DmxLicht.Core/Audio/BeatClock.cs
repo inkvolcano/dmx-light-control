@@ -27,6 +27,7 @@ public sealed class BeatClock
 
     public void SetBpm(double value, double nowMs)
     {
+        if (!double.IsFinite(value)) return;   // a NaN tempo would make every beat position NaN
         lock (sync)
         {
             value = Math.Clamp(value, 30, 300);

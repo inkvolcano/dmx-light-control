@@ -4,7 +4,7 @@ import { Help } from "../components/Help";
 import { Icon } from "../components/Icon";
 import { NumberField } from "../components/NumberField";
 import { useLang, useT } from "../i18n";
-import { useShow } from "../store";
+import { onLinux, showStore, useShow } from "../store";
 
 const CITIES: [string, number, number][] = [
   ["Amsterdam", 52.37, 4.9], ["Rotterdam", 51.92, 4.48], ["Den Haag", 52.08, 4.31], ["Utrecht", 52.09, 5.12],
@@ -42,7 +42,13 @@ export function SchedulePage() {
     const n = ++seq.current;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
-      try { await api.saveSchedule(next); } catch { /* locked */ } finally { if (n === seq.current) pending.current = false; }
+      try { await api.saveSchedule(next); }
+      catch {
+        // not saved (locked with a PIN, app gone): no state push follows, so go back to what the app really has
+        // instead of showing a plan that will not run
+        if (n === seq.current) { const now = showStore.get().full?.schedule; if (now) setPlan(now); }
+      }
+      finally { if (n === seq.current) pending.current = false; }
     }, 400);
   };
   const setItem = (id: string, c: Partial<ScheduleItem>) => save({ ...plan, items: plan.items.map((i) => (i.id === id ? { ...i, ...c } : i)) });
@@ -65,7 +71,8 @@ export function SchedulePage() {
       { group: t("sch.grp.basic"), label: t("int.act.stop"), cmd: "stop" },
       { group: t("sch.grp.basic"), label: t("sch.act.master", { n: 30 }), cmd: "master 30" },
       { group: t("sch.grp.basic"), label: t("sch.act.master", { n: 100 }), cmd: "master 100" },
-      { group: t("sch.grp.basic"), label: t("fx.screen"), cmd: "effect screen" },
+      // screen sync does not exist on the Pi
+      ...(onLinux() ? [] : [{ group: t("sch.grp.basic"), label: t("fx.screen"), cmd: "effect screen" }]),
       ...full!.scenes.map((s) => ({ group: t("scenes.title"), label: s.name, cmd: "scene " + q(s.name) })),
       ...full!.timelines.map((x) => ({ group: t("nav.timeline"), label: t("sch.act.tlPlay", { name: x.name }), cmd: "timeline play " + q(x.name) })),
       ...(full!.timelines.length ? [{ group: t("nav.timeline"), label: t("sch.act.tlStop"), cmd: "timeline stop" }] : []),
@@ -291,7 +298,7 @@ function CommandInput({ value, onChange }: { value: string; onChange: (v: string
   }, [v]);
   return (
     <div className="stack" style={{ gap: 4 }}>
-      <input className={"input mono" + (check ? " invalid" : "")} value={v} placeholder='scene "Sfeer"'
+      <input className={"input mono" + (check ? " invalid" : "")} value={v} placeholder='preset "Sfeer"'
         onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onChange(v)} onKeyDown={(e) => e.key === "Enter" && onChange(v)} />
       <span className={"small " + (check ? "warn-text" : "muted")}>{check ?? t("sch.commandOk")}</span>
     </div>

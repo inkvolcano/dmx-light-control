@@ -108,7 +108,12 @@ public static class SceneOps
         s.Looks = looks;
         s.Faders = faders;
         s.Effect = c.Effect ?? new();
+        // a flash or the timeline's effects are not part of any scene: they keep running on top (else a scene
+        // recalled while a timeline plays wiped its effects until the next clip)
+        List<EffectLayer> temporary = s.Layers?.Where(l => l?.Source != null).ToList() ?? new();
         s.Layers = c.Layers ?? new();
+        s.Layers.RemoveAll(l => l?.Source != null);
+        s.Layers.AddRange(temporary);
         s.Held = c.Held ?? new();
     }
 

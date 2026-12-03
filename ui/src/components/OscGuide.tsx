@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useT } from "../i18n";
-import { useShow } from "../store";
+import { onLinux, useShow } from "../store";
 
 /** OSC explained, with example addresses (all working against the command language). */
 export function OscGuide({ port, host }: { port: number; host: string }) {
@@ -12,8 +12,9 @@ export function OscGuide({ port, host }: { port: number; host: string }) {
   const chase = full!.state.chases?.[0]?.name;
 
   const rows: [string, string, string][] = [
-    ["/dmxlicht/scene/1", "1", t("osc.ex.scenePos")],
-    ["/dmxlicht/scene", `"${scene}"`, t("osc.ex.sceneName")],
+    // "preset" is the word users see; /dmxlicht/scene keeps working for older setups
+    ["/dmxlicht/preset/1", "1", t("osc.ex.scenePos")],
+    ["/dmxlicht/preset", `"${scene}"`, t("osc.ex.sceneName")],
     ["/dmxlicht/blackout", "1 · 0 · toggle", t("osc.ex.blackout")],
     ["/dmxlicht/master", "0.0 – 1.0", t("osc.ex.masterFloat")],
     ["/dmxlicht/master", "0 – 100 (int)", t("osc.ex.masterInt")],
@@ -24,7 +25,8 @@ export function OscGuide({ port, host }: { port: number; host: string }) {
     ["/dmxlicht/effect/fire", "", t("osc.ex.effect")],
     ["/dmxlicht/effect/rainbow-smooth", `"${group}"`, t("osc.ex.effectGroup")],
     ...(chase ? [["/dmxlicht/effect", `"${chase}"`, t("osc.ex.chase")] as [string, string, string]] : []),
-    ["/dmxlicht/effect/screen", "", t("osc.ex.screen")],
+    // screen sync is Windows-only
+    ...(onLinux() ? [] : [["/dmxlicht/effect/screen", "", t("osc.ex.screen")] as [string, string, string]]),
     ["/dmxlicht/stop", "", t("osc.ex.stop")],
     ["/dmxlicht/strobe", "1 / 0", t("osc.ex.strobe")],
     ["/dmxlicht/flash/green", "5", t("osc.ex.flash")],

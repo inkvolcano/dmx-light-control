@@ -158,6 +158,30 @@ public class SelectionTests
     }
 
     [Fact]
+    public void ASceneKeepsTheTimelinesEffectsAndAFlashRunning()
+    {
+        var scene = new SceneState { Layers = { new EffectLayer { GroupId = "g" } } };
+        var s = new ShowState();
+        s.Layers.Add(new EffectLayer { GroupId = "front" });                           // the user's: replaced
+        s.Layers.Add(new EffectLayer { GroupId = "*", Source = "timeline" });
+        s.Layers.Add(new EffectLayer { GroupId = "*", Source = "flash" });
+        SceneOps.Apply(scene, s);
+        Assert.Equal(new[] { "g", "*", "*" }, s.Layers.Select(l => l.GroupId));
+        Assert.Equal(new[] { null, "timeline", "flash" }, s.Layers.Select(l => l.Source));
+    }
+
+    [Fact]
+    public void ASceneOnNoLampsChangesNothing()
+    {
+        var (_, s) = Three();
+        s.ActiveScene = "x";
+        var scene = new Scene { Id = "fx", State = new SceneState { Mode = OutputMode.Effect } };
+        Selection.ApplyScene(scene, s, Array.Empty<string>());
+        Assert.Empty(s.Layers);
+        Assert.Equal("x", s.ActiveScene);
+    }
+
+    [Fact]
     public void AOneColourSceneAlsoColoursLampsItDoesNotKnow()
     {
         // "Warm wit" saved before the lamps were added again (new ids): every lamp still gets warm white

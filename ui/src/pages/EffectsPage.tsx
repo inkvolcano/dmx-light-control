@@ -10,7 +10,7 @@ import { Help } from "../components/Help";
 import { Icon } from "../components/Icon";
 import { ScreenSyncPanel } from "../components/ScreenSyncPanel";
 import { useT } from "../i18n";
-import { useLive, useShow } from "../store";
+import { onLinux, useLive, useShow } from "../store";
 
 // Grouping for the category filter. Effects not listed here show under "All" only.
 const categories: Record<string, string[]> = {
@@ -215,7 +215,7 @@ export function EffectsPanel({ selected = [], onDrag, requireSelection = false }
               <div key={l.groupId} className="layer-row">
                 <b>{layerTitle(l.groupId)}</b>
                 <span className="grow muted">{layerName(l.effect)}</span>
-                {!l.groupId.includes(":") && <button className="btn sm" onClick={() => setTarget(l.groupId)}>⋯</button>}
+                {!l.groupId.includes(":") && <button className="btn sm" title={t("fx.layerEdit")} aria-label={t("fx.layerEdit")} onClick={() => setTarget(l.groupId)}>⋯</button>}
                 <button className="btn sm off" onClick={() => api.stopLayer(l.groupId)}>{t("fx.layerStop")}</button>
               </div>
             ))}
@@ -224,10 +224,12 @@ export function EffectsPanel({ selected = [], onDrag, requireSelection = false }
       </div>
       <div>
         <div className="page-head fx-head">
+          {/* on Bediening with nothing chosen nothing runs: no "for all lamps", and no group to aim at (it would not start) */}
           {sel.length > 0
             ? <span className="chip ok"><span className="dot" />{t("fx.forSelection", { n: sel.length })}</span>
+            : requireSelection && !selected.length ? <span className="chip warn">{t("live.allLamps")}</span>
             : <span className="chip">{t("fx.forAll")}</span>}
-          {sel.length === 0 && groups.length > 0 && (
+          {sel.length === 0 && groups.length > 0 && !(requireSelection && !selected.length) && (
             <label className="row" style={{ gap: 8 }}>
               <span className="muted">{t("fx.target")}</span>
               <select className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
@@ -238,13 +240,13 @@ export function EffectsPanel({ selected = [], onDrag, requireSelection = false }
           )}
           <div className="grow" />
           <div className="row" style={{ position: "relative" }}>
-            <input className="input" style={{ width: 200 }} placeholder={t("fx.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className="input" style={{ width: 200 }} placeholder={t("fx.search")} aria-label={t("fx.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
         </div>
         <div className="chips" style={{ marginBottom: 14 }}>
           {filters.map((c) => (
             <span key={c} className={"chip" + (cat === c ? " active" : "")} onClick={() => setCat(c)}>
-              {c === "fav" ? "★ " : ""}{t("fxcat." + c)}{c === "fav" && favs.length ? ` (${favs.length})` : ""}
+              {c === "fav" ? "★ " : ""}{t(c === "own" && onLinux() ? "fxcat.ownOnly" : "fxcat." + c)}{c === "fav" && favs.length ? ` (${favs.length})` : ""}
             </span>
           ))}
         </div>
@@ -258,7 +260,7 @@ export function EffectsPanel({ selected = [], onDrag, requireSelection = false }
               <span className="hint">{t("ch.newHint")}</span>
             </button>
           )}
-          {(cat === "all" || cat === "own") && !query && (
+          {(cat === "all" || cat === "own") && !query && !onLinux() && (
             <button className={"fx-card screen" + (running && screen ? " active" : "")} onClick={chooseScreen}>
               <span className="name"><Icon name="monitor" /> {t("fx.screen")}</span>
               <span className="bar" style={{ ["--fxbar" as string]: "linear-gradient(90deg,#1a3a8a,#e0702a,#2a9a5a,#7a2ac0)" }} />

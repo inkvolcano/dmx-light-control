@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { updateSettings, useShow } from "../store";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
+import { NumberField } from "./NumberField";
 
 const DEFAULTS: MqttSettings = { enabled: false, host: "", port: 1883, user: "", password: null, prefix: "dmxlicht", discovery: "homeassistant", name: "DMX Light Control" };
 
@@ -31,7 +32,8 @@ export function HomeAssistantCard() {
     const next = { ...d, ...c, password: password ? password : null };   // null = keep the saved password
     setD(next);
     setPassword("");
-    updateSettings({ mqtt: next });
+    // not saved (e.g. locked): go back to what the app has instead of showing unsaved values
+    updateSettings({ mqtt: next }).catch(() => setD(saved));
   };
   const chip = status?.status === "connected" ? "ok" : status?.status === "off" ? "" : "warn";
   const p = d.prefix || "dmxlicht";
@@ -53,7 +55,8 @@ export function HomeAssistantCard() {
           <input className="input" placeholder="homeassistant.local" value={d.host} onChange={(e) => setD({ ...d, host: e.target.value })} onBlur={() => save()} />
         </label>
         <label className="field" style={{ width: 90 }}>{t("int.port")}
-          <input className="input num" type="number" value={d.port} onChange={(e) => setD({ ...d, port: +e.target.value || 1883 })} onBlur={() => save()} />
+          {/* kept in 1..65535 (99999 was accepted and saved) */}
+          <NumberField min={1} max={65535} value={d.port} onCommit={(v) => save({ port: v ?? 1883 })} />
         </label>
       </div>
       <div className="row">

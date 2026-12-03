@@ -45,7 +45,12 @@ sealed class MainWindow : Form
             view.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
             view.CoreWebView2.DocumentTitleChanged += (_, _) => Text = view.CoreWebView2.DocumentTitle;
             // links to other sites open in the normal browser
-            view.CoreWebView2.NewWindowRequested += (_, a) => { a.Handled = true; Program.OpenInBrowser(a.Uri); };
+            // (web links only: the shell would also run file:, UNC paths and other protocol handlers)
+            view.CoreWebView2.NewWindowRequested += (_, a) =>
+            {
+                a.Handled = true;
+                if (Uri.TryCreate(a.Uri, UriKind.Absolute, out Uri u) && u.Scheme is "http" or "https" or "mailto") Program.OpenInBrowser(a.Uri);
+            };
             view.CoreWebView2.ProcessFailed += (_, a) =>
                 Log.Write("Venster (WebView2) fout: " + a.ProcessFailedKind + " / " + a.Reason + " (exit " + a.ExitCode + ")");
             view.CoreWebView2.Navigate(url);

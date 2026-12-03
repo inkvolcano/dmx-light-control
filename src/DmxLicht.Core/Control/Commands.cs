@@ -34,6 +34,7 @@ public static class Commands
         if (parts.Count == 0) return "empty command";
         string verb = parts[0].ToLowerInvariant(), a0 = parts.Count > 1 ? parts[1] : null;
         if (verb is "colour") verb = "color";
+        if (verb is "preset") verb = "scene";   // presets were called scenes: both words work
         if (verb is "brightness" or "usb") return null;
         if (!All.Contains(verb)) return "unknown command: " + parts[0];
         return verb switch
@@ -91,10 +92,18 @@ public static class Commands
             switch (command.Trim().ToLowerInvariant())
             {
                 case "scene":
+                case "preset":   // the same: presets were called scenes
                 {
                     Scene sc = engine.Read(s => Find(s.Scenes, a0, x => x.Name));
                     if (sc == null) return "scene not found: " + a0;
-                    engine.Change(s => { SceneOps.Apply(sc.State, s.State, s.Patch.Select(p => p.Id)); s.State.ActiveScene = sc.Id; }, fade: Fade(sc.FadeMs), cut: true);
+                    engine.Change(s =>
+                    {
+                        // a scene saved for some lamps changes only those (like recalling it in the app)
+                        List<string> patch = s.Patch.Select(p => p.Id).ToList();
+                        List<string> lamps = SceneOps.LampsOf(sc, patch);
+                        if (lamps == null) { SceneOps.Apply(sc.State, s.State, patch); s.State.ActiveScene = sc.Id; }
+                        else Selection.ApplyScene(sc, s.State, lamps);
+                    }, fade: Fade(sc.FadeMs), cut: true);
                     return "ok";
                 }
                 case "blackout":
@@ -262,8 +271,10 @@ public static class Commands
 
     static bool Bool(string s) => s?.ToLowerInvariant() is "1" or "on" or "true" or "aan" or "yes" or "1.0";
 
+    /// <summary>A number, or 0. "NaN"/"Infinity" (an OSC float can carry them) count as no number: a NaN would
+    /// stick in the timeline position or the tempo and break them until set again.</summary>
     static double Number(string s) =>
-        double.TryParse((s ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : 0;
+        double.TryParse((s ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v) ? v : 0;
 
     /// <summary>Splits on spaces and slashes; quotes keep spaces ("scene \"Rood licht\"").</summary>
     public static List<string> Split(string line)

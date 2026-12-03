@@ -3,7 +3,7 @@ import { api, throttle, type ColorRef, type EffectSettings } from "../api";
 import { contrast } from "../components/ColorPicker";
 import { Icon } from "../components/Icon";
 import { useT } from "../i18n";
-import { useLive, useShow } from "../store";
+import { onLinux, useLive, useShow } from "../store";
 
 // A short list of effects that look good without settings; own chases come on top.
 const QUICK_FX = ["rainbow-smooth", "rainbow-chase", "color-cycle", "chase-right", "bounce", "breathe-wave", "fire", "police",
@@ -137,7 +137,7 @@ export function EasyView({ locked, onFull, onHelp }: { locked: boolean; onFull: 
               </button>
             ))}
             {custom.map((h) => (
-              <button key={h} className="easy-color" style={{ background: h, color: contrast(h) }} onClick={() => color({ hex: h }, h)}><span /></button>
+              <button key={h} className="easy-color" style={{ background: h, color: contrast(h) }} onClick={() => color({ hex: h }, h)} title={h} aria-label={h}><span /></button>
             ))}
           </div>
           {palette.length > 12 && (
@@ -165,10 +165,10 @@ export function EasyView({ locked, onFull, onHelp }: { locked: boolean; onFull: 
                 </button>
               );
             })}
-            <button className={"easy-fx-btn" + (effectRunning && fx.screenSync ? " active" : "")}
+            {!onLinux() && <button className={"easy-fx-btn" + (effectRunning && fx.screenSync ? " active" : "")}
               onClick={() => (effectRunning && fx.screenSync ? stopFx() : startFx({ ...fx, screenSync: true, chaseId: null }, t("fx.screen")))}>
               <span>{t("fx.screen")}</span>
-            </button>
+            </button>}
             {quick.map((e) => (
               <button key={e.key} className={"easy-fx-btn" + (isActiveFx(e.index) ? " active" : "")}
                 onClick={() => (isActiveFx(e.index) ? stopFx() : startFx({ ...fx, effectIndex: e.index, chaseId: null, screenSync: false }, fxName(e.key, e.name)))}>
@@ -208,10 +208,11 @@ export function EasyView({ locked, onFull, onHelp }: { locked: boolean; onFull: 
                 <div key={x.id} className={"easy-tl card" + (mine && timeline.playing ? " playing" : "")}>
                   <b className="grow">{x.name}</b>
                   {mine && timeline.waiting != null && <button className="btn primary" onClick={() => api.goTimeline(x.id)}>GO</button>}
+                  {/* icon-only buttons: name them for screen readers and as a tooltip */}
                   {mine && timeline.playing
-                    ? <button className="btn" onClick={() => api.pauseTimeline()}><Icon name="pause" /></button>
-                    : <button className="btn" onClick={() => api.playTimeline(x.id)}><Icon name="play" /></button>}
-                  {mine && <button className="btn off" onClick={() => api.stopTimeline()}><Icon name="stop" /></button>}
+                    ? <button className="btn" onClick={() => api.pauseTimeline()} title={t("tl.pause")} aria-label={t("tl.pause")}><Icon name="pause" /></button>
+                    : <button className="btn" onClick={() => api.playTimeline(x.id)} title={t("tl.play")} aria-label={t("tl.play")}><Icon name="play" /></button>}
+                  {mine && <button className="btn off" onClick={() => api.stopTimeline()} title={t("tl.stop")} aria-label={t("tl.stop")}><Icon name="stop" /></button>}
                 </div>
               );
             })}

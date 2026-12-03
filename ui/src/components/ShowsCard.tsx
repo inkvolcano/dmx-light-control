@@ -15,8 +15,12 @@ export function ShowsCard() {
   useEffect(() => { refresh(); }, []);
   useEffect(() => setName(full!.name ?? ""), [full!.name]);
 
-  const saveAs = async () => { await api.saveShow(name || "Show"); setMsg("✓ " + t("shows.saved")); refresh(); };
-  const open = async (n: string) => { if (confirm(t("shows.confirmOpen", { name: n }))) { await api.openShow(n); setMsg(t("shows.opened", { name: n })); } };
+  // every call can fail (locked with a PIN, app gone): show why instead of an unhandled rejection and no feedback
+  const attempt = async (fn: () => Promise<unknown>, ok?: string) => {
+    try { await fn(); if (ok) setMsg(ok); refresh(); } catch (e) { setMsg(String(e)); }
+  };
+  const saveAs = () => attempt(() => api.saveShow(name.trim() || "Show"), "✓ " + t("shows.saved"));
+  const open = (n: string) => { if (confirm(t("shows.confirmOpen", { name: n }))) attempt(() => api.openShow(n), t("shows.opened", { name: n })); };
   const restore = async (file: File) => {
     try { await api.restore(file); setMsg("✓ " + t("shows.restored")); refresh(); }
     catch (e) { setMsg(String(e)); }
@@ -37,13 +41,14 @@ export function ShowsCard() {
               <b className="grow ellipsis">{s.name}</b>
               <span className="muted">{new Date(s.modified).toLocaleString()}</span>
               <button className="btn sm" onClick={() => open(s.name)}>{t("shows.open")}</button>
-              <button className="btn sm ghost danger icon-btn" onClick={async () => { if (confirm(t("tl.confirmDelete", { name: s.name }))) { await api.removeShow(s.name); refresh(); } }}><Icon name="trash" /></button>
+              <button className="btn sm ghost danger icon-btn" title={t("scenes.delete")} aria-label={t("scenes.delete")}
+                onClick={() => { if (confirm(t("shows.confirmDelete", { name: s.name }))) attempt(() => api.removeShow(s.name)); }}><Icon name="trash" /></button>
             </div>
           ))}
         </div>
       )}
       <div className="row">
-        <button className="btn" onClick={async () => { if (confirm(t("shows.confirmNew"))) await api.newShow(); }}><Icon name="plus" /> {t("shows.new")}</button>
+        <button className="btn" onClick={() => { if (confirm(t("shows.confirmNew"))) attempt(() => api.newShow()); }}><Icon name="plus" /> {t("shows.new")}</button>
         <a className="btn" href="api/backup"><Icon name="upload" /> {t("shows.backup")}</a>
         <label className="btn">
           {t("shows.restore")}

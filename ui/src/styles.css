@@ -259,8 +259,28 @@ input[type="range"] { accent-color: var(--accent); }
   linear-gradient(var(--panel), #141417); overflow: hidden; user-select: none; touch-action: none; }
 .stage::after { content: ""; position: absolute; left: 6%; right: 6%; bottom: 18px; height: 3px; border-radius: 2px; background: var(--line); }
 .stage.few { height: clamp(220px, 30vh, 320px); }
-.stage-tools { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; gap: 6px; }
+/* the picture behind the lamps (a floor plan, a photo of the room) */
+.stage-img { position: absolute; z-index: 0; pointer-events: none; }
+.stage-img img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; }
+.stage .fixture { z-index: 1; }
+.stage-img.editing { pointer-events: auto; z-index: 2; cursor: move; outline: 2px dashed var(--accent); outline-offset: 0; touch-action: none; }
+.stage.img-edit .fixture { pointer-events: none; opacity: 0.45; }
+/* while editing, the picture and its handles may stick out of the stage (a handle on the edge stays grabbable) */
+.stage.img-edit { overflow: visible; z-index: 5; }
+.img-handle { z-index: 3; }
+.img-handle { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--accent); border: 2px solid #111; border-radius: 3px; touch-action: none; }
+.img-handle.nw { left: 0; top: 0; cursor: nwse-resize; } .img-handle.n { left: 50%; top: 0; cursor: ns-resize; }
+.img-handle.ne { left: 100%; top: 0; cursor: nesw-resize; } .img-handle.e { left: 100%; top: 50%; cursor: ew-resize; }
+.img-handle.se { left: 100%; top: 100%; cursor: nwse-resize; } .img-handle.s { left: 50%; top: 100%; cursor: ns-resize; }
+.img-handle.sw { left: 0; top: 100%; cursor: nesw-resize; } .img-handle.w { left: 0; top: 50%; cursor: ew-resize; }
+.img-handle.n, .img-handle.s { width: 22px; height: 10px; margin: -5px 0 0 -11px; border-radius: 5px; }
+.img-handle.e, .img-handle.w { width: 10px; height: 22px; margin: -11px 0 0 -5px; border-radius: 5px; }
+.img-opacity { display: flex; align-items: center; gap: 5px; padding: 0 8px; height: 30px; border-radius: var(--radius-sm); background: rgba(20, 20, 24, 0.75); color: var(--muted); }
+.img-opacity input { width: 90px; }
+/* the buttons wrap (right-aligned) instead of running out of the stage on a narrow screen */
+.stage-tools { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 16px); }
 .stage-tools .btn { background: rgba(20, 20, 24, 0.75); backdrop-filter: blur(4px); }
+.stage-tools .btn.primary { background: var(--accent); }
 .stage-info { position: absolute; top: 8px; left: 8px; z-index: 3; }
 /* the hint: centred, in the strip between the floor line and the bottom edge */
 .stage-hint { position: absolute; left: 12px; right: 12px; bottom: 0; height: 18px; line-height: 18px; text-align: center; font-size: 11px; color: var(--faint); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -425,6 +445,19 @@ input[type="range"] { accent-color: var(--accent); }
   .master { width: 100%; order: 10; }
   .top-sliders { width: 100%; order: 10; }
   .stage { height: 360px; }
+  /* keep the buttons clear of the "3 gekozen" chip top left */
+  .stage:not(.img-edit) .stage-tools { max-width: calc(100% - 120px); }
+  /* smaller lamps: eight to a row (24 lamps) must still fit next to each other on a phone */
+  .fixture { padding: 4px; gap: 4px; }
+  .fixture .body { padding: 3px; }
+  .fixture .cell { width: 22px; height: 22px; }
+  .fixture.bar .cell { width: 14px; height: 20px; }
+  .fixture .label { max-width: 64px; font-size: 10px; }
+  .fixture .addr { display: none; }
+  /* "Nu actief": its list spans the screen under the top bar (pinned to the button it ran off the left edge) */
+  .topbar { position: relative; }
+  .now-wrap { position: static; }
+  .now-pop { left: 10px; right: 10px; width: auto; }
 }
 
 /* ---------- diagnostics ---------- */
@@ -515,7 +548,7 @@ input[type="range"] { accent-color: var(--accent); }
 @media (max-width: 720px) { .scene-row { flex-wrap: wrap; } }
 .tl-lib-tabs { display: flex; width: 100%; margin-bottom: 10px; }
 .tl-lib-tabs button { flex: 1; }
-.tl-swatches .swatch { cursor: grab; }
+.tl-swatches .swatch, .swatches.draggable .swatch { cursor: grab; }
 .drag-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; border: 1px solid rgba(255, 255, 255, 0.2); }
 .pi-cmd { font: 12px/1.5 var(--mono, monospace); white-space: pre-wrap; word-break: break-all; color: var(--text); }
 .slot-menu-wrap { position: relative; display: flex; }
@@ -683,7 +716,8 @@ a.btn { text-decoration: none; }
 .mk.wait { background: var(--accent); }
 .mk.cue { background: #4d9cff; }
 .tl-ruler-lane { overflow: visible; }
-.tl-flag { position: absolute; top: 0; width: 12px; height: 28px; margin-left: -1px; cursor: ew-resize; z-index: 6; }
+/* touch-action none: on a phone a drag of a flag or point moves it, instead of scrolling the rows */
+.tl-flag { position: absolute; top: 0; width: 12px; height: 28px; margin-left: -1px; cursor: ew-resize; z-index: 6; touch-action: none; }
 .tl-flag::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; }
 .tl-flag::after { content: ""; position: absolute; top: 0; width: 11px; height: 11px; }
 .tl-flag.start::before { background: var(--green); }
@@ -691,7 +725,7 @@ a.btn { text-decoration: none; }
 .tl-flag.end { margin-left: -11px; }
 .tl-flag.end::before { left: auto; right: 0; background: var(--red); }
 .tl-flag.end::after { right: 2px; background: var(--red); clip-path: polygon(100% 0, 0 50%, 100% 100%); }
-.tl-marker { position: absolute; top: 14px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); cursor: grab; z-index: 7; border: 1px solid rgba(0,0,0,0.5); }
+.tl-marker { position: absolute; top: 14px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); cursor: grab; z-index: 7; border: 1px solid rgba(0,0,0,0.5); touch-action: none; }
 .tl-marker.wait { background: var(--accent); }
 .tl-marker.cue { background: #4d9cff; }
 .tl-marker.waiting { box-shadow: 0 0 0 3px rgba(252,178,78,0.5); animation: pulse 0.8s infinite; }

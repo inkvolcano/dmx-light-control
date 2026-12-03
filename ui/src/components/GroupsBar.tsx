@@ -12,7 +12,9 @@ export function GroupsBar({ selected, setSelected }: { selected: string[]; setSe
   const { full } = useShow();
   const [editing, setEditing] = useState<string | null>(null);
   const groups = full!.groups;
-  const same = (g: FixtureGroup) => g.fixtureIds.length > 0 && g.fixtureIds.length === selected.length && g.fixtureIds.every((id) => selected.includes(id));
+  // a group may still name lamps that were removed from the patch: those are not chosen (nor counted)
+  const lampsOf = (g: FixtureGroup) => g.fixtureIds.filter((id) => full!.patch.some((p) => p.id === id));
+  const same = (g: FixtureGroup) => { const ids = lampsOf(g); return ids.length > 0 && ids.length === selected.length && ids.every((id) => selected.includes(id)); };
 
   const create = async () => {
     const r = await api.saveGroup({ name: t("groups.new", { n: groups.length + 1 }), fixtureIds: selected });
@@ -24,10 +26,11 @@ export function GroupsBar({ selected, setSelected }: { selected: string[]; setSe
       <h3>{t("groups.title")}</h3>
       {groups.map((g) => (
         <span key={g.id} className={"group-chip" + (same(g) ? " selected" : "")}>
-          <button className="go" onClick={(e) => setSelected(e.ctrlKey || e.shiftKey ? [...new Set([...selected, ...g.fixtureIds])] : g.fixtureIds)}>
-            {g.name}<small>{g.fixtureIds.length}</small>
+          <button className="go" onClick={(e) => setSelected(e.ctrlKey || e.shiftKey ? [...new Set([...selected, ...lampsOf(g)])] : lampsOf(g))}>
+            {g.name}<small>{lampsOf(g).length}</small>
           </button>
-          <button className="more" onClick={() => setEditing(editing === g.id ? null : g.id)}>⋯</button>
+          <button className="more" title={t("groups.edit")} aria-label={t("groups.edit")} aria-expanded={editing === g.id}
+            onClick={() => setEditing(editing === g.id ? null : g.id)}>⋯</button>
           {editing === g.id && <GroupEditor group={g} selected={selected} close={() => setEditing(null)} />}
         </span>
       ))}
@@ -44,7 +47,7 @@ function GroupEditor({ group, selected, close }: { group: FixtureGroup; selected
     <Popover onClose={close}>
       <label className="field">{t("scenes.name")}
         <input className="input" value={name} autoFocus onChange={(e) => setName(e.target.value)}
-          onBlur={() => name.trim() && name !== group.name && api.saveGroup({ id: group.id, name })}
+          onBlur={() => name.trim() && name.trim() !== group.name && api.saveGroup({ id: group.id, name: name.trim() })}
           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
       </label>
       <span className="hint">{t("groups.count", { n: group.fixtureIds.length })}</span>

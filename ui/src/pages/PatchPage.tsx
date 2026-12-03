@@ -45,8 +45,15 @@ export function PatchPage() {
 
   const add = async (type: FixtureType) => {
     const c = cards.current[type.id] ?? { mode: type.modes[0].name, count: 1 };
-    const r = await api.addFixtures(type.id, c.mode, c.count);
-    setMessage(r.failed > 0 ? t("patch.full") : null);
+    try {
+      const r = await api.addFixtures(type.id, c.mode, c.count);
+      setMessage(r.failed > 0 ? t("patch.full") : null);
+    } catch (e) { setMessage(String(e)); }   // e.g. locked with a PIN: nothing was added, say why
+  };
+  const removeType = async (type: FixtureType) => {
+    // lamps of this type would lose their channels ("Type niet gevonden"): ask first
+    if (!confirm(t("patch.confirmRemoveType", { name: `${type.manufacturer} ${type.model}`.trim(), n: patch.filter((p) => p.typeId === type.id).length }))) return;
+    try { await api.removeFixtureType(type.id); await reloadBootstrap(); } catch (e) { setMessage(String(e)); }
   };
 
   const onDragStart = (e: DragStartEvent) => {
@@ -88,7 +95,7 @@ export function PatchPage() {
           <div className="note" style={{ marginBottom: 10 }}><Icon name="info" /><span>{t("patch.noAuto")}</span></div>
           <p className="hint" style={{ marginBottom: 10 }}>{t("patch.dragHint")}</p>
           <div className="lib-list">
-            {shown.map((type) => <LibCard key={type.id} type={type} cards={cards.current} onAdd={() => add(type)} onEdit={() => edit(type)} />)}
+            {shown.map((type) => <LibCard key={type.id} type={type} cards={cards.current} onAdd={() => add(type)} onEdit={() => edit(type)} onRemove={() => removeType(type)} />)}
           </div>
         </div>
         <PatchList full={full!} lib={lib} message={message} />
@@ -101,7 +108,7 @@ export function PatchPage() {
   );
 }
 
-function LibCard({ type, cards, onAdd, onEdit }: { type: FixtureType; cards: CardState; onAdd: () => void; onEdit: () => void }) {
+function LibCard({ type, cards, onAdd, onEdit, onRemove }: { type: FixtureType; cards: CardState; onAdd: () => void; onEdit: () => void; onRemove: () => void }) {
   const t = useT();
   const [mode, setMode] = useState(type.modes[0].name);
   const [count, setCount] = useState(1);
@@ -117,9 +124,9 @@ function LibCard({ type, cards, onAdd, onEdit }: { type: FixtureType; cards: Car
           <div className="maker">{type.manufacturer}{type.custom ? " · " + t("patch.custom") : ""}</div>
         </div>
         {type.colors && <span className={"tag" + (type.colors.startsWith("RGB") ? " rgb" : "")}>{type.colors}</span>}
-        <button className="btn sm ghost icon-btn" title={t("patch.edit")} onPointerDown={(e) => e.stopPropagation()} onClick={onEdit}><Icon name="edit" /></button>
-        {type.custom && <button className="btn sm ghost danger icon-btn" title={t("scenes.delete")} onPointerDown={(e) => e.stopPropagation()}
-          onClick={async () => { await api.removeFixtureType(type.id); await reloadBootstrap(); }}><Icon name="trash" /></button>}
+        <button className="btn sm ghost icon-btn" title={t("patch.edit")} aria-label={t("patch.edit")} onPointerDown={(e) => e.stopPropagation()} onClick={onEdit}><Icon name="edit" /></button>
+        {type.custom && <button className="btn sm ghost danger icon-btn" title={t("scenes.delete")} aria-label={t("scenes.delete")} onPointerDown={(e) => e.stopPropagation()}
+          onClick={onRemove}><Icon name="trash" /></button>}
       </div>
       <div className="controls">
         <select className="input" value={mode} onChange={(e) => setMode(e.target.value)} title={t("patch.mode")}>
@@ -284,7 +291,7 @@ function PatchRow({ p, type, identify, problems, onChange, onRemove }: {
         <button className={"btn sm toggle" + (identify ? " active" : "")} title={t("patch.identifyHint")} onClick={() => api.identify(p.id, !identify)}>
           <Icon name="eye" /> {t("patch.identify")}
         </button>{" "}
-        <button className="btn sm ghost danger icon-btn" title={t("patch.remove")} onClick={onRemove}><Icon name="trash" /></button>
+        <button className="btn sm ghost danger icon-btn" title={t("patch.remove")} aria-label={t("patch.remove")} onClick={onRemove}><Icon name="trash" /></button>
       </td>
     </tr>
   );

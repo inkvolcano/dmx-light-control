@@ -68,7 +68,8 @@ sealed class SongClock : ITimelineClock
     public static ITimelineClock For(DmxLicht.Core.Show.Timeline t, string audioDir)
     {
         if (string.IsNullOrEmpty(t.AudioFile)) return new StopwatchClock();
-        string path = Path.Combine(audioDir, t.AudioFile);
+        // only the Audio folder: a show from a backup could name any path (or a URL, which Media Foundation opens too)
+        string path = Path.Combine(audioDir, Path.GetFileName(t.AudioFile));
         try { return new SongClock(path); }
         catch (Exception ex)
         {

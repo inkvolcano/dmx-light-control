@@ -7,7 +7,7 @@ STARTEN
 2. Dubbelklik DmxLicht.exe. Er hoeft niets geinstalleerd te worden.
    (Windows SmartScreen kan de eerste keer waarschuwen: "Meer info" > "Toch uitvoeren".)
 3. Alles wordt bewaard in de map "Instellingen" naast de exe. Neem de hele map mee
-   naar een andere pc, dan gaan je lampen, scenes en tijdlijnen mee.
+   naar een andere pc, dan gaan je lampen, presets en tijdlijnen mee.
 
 USB-DONGLE (uDMX)
 - Windows heeft eenmalig een driver nodig: WinUSB (met Zadig, https://zadig.akeo.ie)
@@ -24,7 +24,7 @@ OVERSTAPPEN VAN v1.4
 TELEFOON OF TABLET
 - Instellingen > Telefoon of tablet: zet "Bedienen vanaf telefoon of tablet" aan en scan de
   QR-code met de camera van je telefoon (zelfde wifi). Er hoeft niets geinstalleerd te worden.
-- Op de telefoon opent de EENVOUDIGE BEDIENING: grote knoppen voor aan/uit, helderheid, scenes,
+- Op de telefoon opent de EENVOUDIGE BEDIENING: grote knoppen voor aan/uit, helderheid, presets,
   kleuren, effecten, TAP en tijdlijnen. "Alles" geeft de volledige app.
 - Als app op je beginscherm: iPhone (Safari) Deel > "Zet op beginscherm";
   Android (Chrome) menu > "Toevoegen aan startscherm".
@@ -33,15 +33,15 @@ TELEFOON OF TABLET
 - iPhone-knoppen, Siri en automatisch (bijv. bij een bericht): zie Koppelingen.
 
 PAGINA'S
-- Bediening:    lampen aan/uit en kleuren, scenes (knoppen), groepen, overgangstijd, strobo-snelheid.
+- Bediening:    lampen aan/uit en kleuren, presets (knoppen), groepen, overgangstijd, strobo-snelheid.
                 Klik lampen om ze te kiezen; sleep ze over het podium.
 - Effecten:     "Scherm volgen": de lampen nemen de kleuren van het pc-scherm over (ambilight),
                 of van een tv via een webcam (kader op de tv slepen).
                 66 effecten, voor alle lampen of per groep (bijv. voor regenboog, achter politie).
                 "Eigen chases": maak zelf looplichten en patronen, stap voor stap (schilderen
                 in een raster, met voorbeeld, overvloeien, op de maat, heen en weer, enz.).
-- Tijdlijn:     sleep scenes en effecten op sporen, met muziek (mp3/wav) die meeloopt.
-- Planning:     tijdschema: op vaste tijden of bij zonsondergang/-opkomst een scene, aan/uit, effect
+- Tijdlijn:     sleep presets en effecten op sporen, met muziek (mp3/wav) die meeloopt.
+- Planning:     tijdschema: op vaste tijden of bij zonsondergang/-opkomst een preset, aan/uit, effect
                 of tijdlijn. "Nu doen" probeert het meteen.
 - Muziek:       licht op de maat: tik het tempo (TAP of spatiebalk) of laat de app luisteren
                 naar de microfoon of het geluid van de pc zelf.
@@ -62,7 +62,7 @@ HANDIG
 - Ctrl+Z maakt ongedaan, Ctrl+Y doet opnieuw.
 - STROBO bovenin: ingedrukt houden.
 - Eenvoudige bediening: stel bij Instellingen een PIN in en vergrendel. Dan ziet iedereen alleen
-  scenes, aan/uit, helderheid, blackout en strobo; de rest vraagt de PIN.
+  presets, aan/uit, helderheid, blackout en strobo; de rest vraagt de PIN.
 
 STREAM DECK (Bitfocus Companion)
 - Koppelingen > Stream Deck (Companion) > "Installeren in Companion". Daarna Companion

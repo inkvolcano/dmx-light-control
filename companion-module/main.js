@@ -167,8 +167,8 @@ class DmxLichtInstance extends InstanceBase {
 
 		this.setActionDefinitions({
 			scene: {
-				name: 'Recall scene',
-				options: [{ type: 'dropdown', id: 'scene', label: 'Scene', choices: scenes, default: scenes[0]?.id ?? '' }],
+				name: 'Recall preset',
+				options: [{ type: 'dropdown', id: 'scene', label: 'Preset', choices: scenes, default: scenes[0]?.id ?? '' }],
 				callback: (a) => this.command(`scene ${q(sceneName(a.options.scene))}`),
 			},
 			blackout: {
@@ -250,7 +250,7 @@ class DmxLichtInstance extends InstanceBase {
 			},
 			custom: {
 				name: 'Custom command',
-				options: [{ type: 'textinput', id: 'line', label: 'Command (e.g. "scene 2", "flash red 3 solid")', default: 'scene 1' }],
+				options: [{ type: 'textinput', id: 'line', label: 'Command (e.g. "preset 2", "flash red 3 solid")', default: 'preset 1' }],
 				callback: (a) => this.command(a.options.line),
 			},
 		})
@@ -258,9 +258,9 @@ class DmxLichtInstance extends InstanceBase {
 		this.setFeedbackDefinitions({
 			scene_active: {
 				type: 'boolean',
-				name: 'Scene is active',
+				name: 'Preset is active',
 				defaultStyle: { bgcolor: ACCENT, color: BLACK },
-				options: [{ type: 'dropdown', id: 'scene', label: 'Scene', choices: scenes, default: scenes[0]?.id ?? '' }],
+				options: [{ type: 'dropdown', id: 'scene', label: 'Preset', choices: scenes, default: scenes[0]?.id ?? '' }],
 				callback: (f) => this.state?.state?.activeScene === f.options.scene,
 			},
 			blackout_on: {
@@ -295,7 +295,7 @@ class DmxLichtInstance extends InstanceBase {
 
 		this.setVariableDefinitions([
 			{ variableId: 'bpm', name: 'Tempo (BPM)' },
-			{ variableId: 'active_scene', name: 'Active scene' },
+			{ variableId: 'active_scene', name: 'Active preset' },
 			{ variableId: 'master', name: 'Master brightness (%)' },
 			{ variableId: 'blackout', name: 'Blackout (on/off)' },
 			{ variableId: 'mode', name: 'Mode (static/effect/faders)' },

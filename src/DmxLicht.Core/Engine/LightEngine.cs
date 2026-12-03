@@ -135,6 +135,8 @@ public sealed class LightEngine : IDisposable
     {
         lock (sync)
         {
+            // always its own step: merged into a change made just before, undo would skip back past that change
+            lastUndoPush = long.MinValue / 2;
             PushUndo();
             lastUndoPush = long.MinValue / 2;
             Timeline.Stop();

@@ -14,12 +14,14 @@ public sealed class ShowContent
     public List<Scene> Scenes { get; set; } = new();
     public List<Timeline> Timelines { get; set; } = new();
     public ScheduleSettings Schedule { get; set; } = new();
+    public StageImage StageImage { get; set; }
 
     public static ShowContent From(ShowFile s)
     {
         ShowContent c = SceneOps.Clone(new ShowContent
         {
             Name = s.Name, Patch = s.Patch, State = s.State, Groups = s.Groups, Scenes = s.Scenes, Timelines = s.Timelines, Schedule = s.Schedule,
+            StageImage = s.StageImage,
         });
         // temporary layers (flash, timeline) are not part of the show: undo/backups must not bring them back
         c.State.Layers?.RemoveAll(l => l.Source != null);
@@ -37,6 +39,7 @@ public sealed class ShowContent
         s.Scenes = c.Scenes ?? new();
         s.Timelines = c.Timelines ?? new();
         s.Schedule = c.Schedule ?? new();
+        s.StageImage = c.StageImage;
     }
 }
 
@@ -130,7 +133,7 @@ public static class ShowLibrary
                 continue;
             }
             string top = rel.Split(Path.DirectorySeparatorChar)[0];
-            if (top is not ("Fixtures" or "Shows" or "Audio")) continue;
+            if (top is not ("Fixtures" or "Shows" or "Audio" or "Podium")) continue;
             string target = Path.Combine(Log.Dir, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             e.ExtractToFile(target, overwrite: true);

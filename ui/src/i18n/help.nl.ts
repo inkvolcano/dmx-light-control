@@ -15,14 +15,14 @@ export const helpNl: Record<string, string> = {
 2. Ga naar Lampen en voeg je lampen toe (slepen of "Toevoegen"). Zet bij elke lamp hetzelfde DMX-adres en dezelfde modus als op het display van de lamp.
 3. Klik bij Lampen op "Zoek": de lamp knippert wit, zo weet je welke welke is.
 4. Ga naar Bediening: klik lampen aan (of niets = alle lampen) en kies een kleur. Met de schuif bovenin regel je de helderheid.
-5. Sla wat je mooi vindt op als scène (knop "Opslaan" bij de scènes). Een scène haal je later met één klik terug.
+5. Sla wat je mooi vindt op als preset (knop "Opslaan" bij de presets). Een preset haal je later met één klik terug.
 # Daarna
 - Effecten: kies een effect (looplicht, regenboog, politie...) of maak je eigen chase.
-- Tijdlijn: zet scenes en effecten achter elkaar, eventueel op muziek.
+- Tijdlijn: zet presets en effecten achter elkaar, eventueel op muziek.
 - Muziek: laat het licht op de maat bewegen (TAP of luisteren via de microfoon).
 - Instellingen: PIN-code en vergrendelen voor een eenvoudige bediening voor anderen.
 # Belangrijk
-- Alles wordt automatisch bewaard in de map Instellingen naast DmxLicht.exe.
+- Alles wordt automatisch bewaard in de map Instellingen naast DmxLicht.exe (op een Raspberry Pi in /var/lib/dmx-light-control).
 - Ctrl+Z maakt bijna alles ongedaan.`,
 
   "help.trouble.text": `# Lampen doen niets
@@ -57,8 +57,8 @@ export const helpNl: Record<string, string> = {
 - Adres: het eerste kanaal van een lamp. Een lamp met 7 kanalen op adres 1 gebruikt 1 t/m 7; de volgende begint dan op 8.
 - Modus: hoeveel kanalen een lamp gebruikt (bijv. 6ch of 10ch). Moet gelijk zijn aan de instelling op de lamp zelf.
 - uDMX: het USB-dongeltje dat de pc met de DMX-kabel verbindt.
-- Scène: een opgeslagen lichtstand (kleuren, effecten) die je met één klik terugroept.
-- Overgangstijd: hoe lang het duurt om naar een nieuwe kleur of scene over te vloeien.
+- Preset: een opgeslagen lichtstand (kleuren, effecten) die je met één klik terugroept.
+- Overgangstijd: hoe lang het duurt om naar een nieuwe kleur of preset over te vloeien.
 - Effect: een bewegend patroon (looplicht, knipperen, regenboog).
 - Chase: een effect dat je zelf maakt, stap voor stap.
 - Groep: een aantal lampen samen (bijv. "Voor" en "Achter") om ze apart te bedienen of een eigen effect te geven.
@@ -72,12 +72,12 @@ export const helpNl: Record<string, string> = {
 Hier zet je lampen aan en uit en kies je kleuren.
 1. Klik een lamp op het podium om hem te kiezen (Ctrl/Shift = meer). Niets gekozen = alle lampen.
 2. Klik een kleur. Met het vinkje bij de kleuren gaat een lamp die uit staat meteen aan.
-3. Scènes (bovenaan): klik om terug te halen, "Opslaan" bewaart het huidige licht. Met ⋯ verander je naam, kleur en overgangstijd; slepen verandert de volgorde.
+3. Presets (bovenaan): klik om terug te halen, "Opslaan" bewaart het huidige licht. Met ⋯ verander je naam, kleur en overgangstijd; slepen verandert de volgorde.
 4. Groepen: maak groepen van lampen om ze in één keer te kiezen.
-5. Overgangstijd: hoe zacht kleuren en scenes in elkaar overlopen.
+5. Overgangstijd: hoe zacht kleuren en presets in elkaar overlopen.
 # Tips
 - Sleep lampen op het podium zodat het lijkt op de echte opstelling.
-- "Voorbeelden" naast de scènes maakt in één keer een set scènes voor jouw lampen.`,
+- "Voorbeelden" naast de presets maakt in één keer een set presets voor jouw lampen.`,
 
   "help.page.effects": `# Effecten
 Kies een effect: het loopt meteen. Klik nog eens om te stoppen.
@@ -86,16 +86,16 @@ Kies een effect: het loopt meteen. Klik nog eens om te stoppen.
 3. Effecten met ♪ reageren op muziek: zet dan rechts bij Geluid het luisteren aan of tik het tempo.
 # Eigen chases
 - Kies "Eigen chases" en "Nieuwe chase" om zelf een looplicht of patroon te maken.
-- Je eigen chases staan daarna tussen de effecten, ook op de tijdlijn, in scenes en in Companion.
-# Scherm volgen
+- Je eigen chases staan daarna tussen de effecten, ook op de tijdlijn, in presets en in Companion.
+# Scherm volgen (alleen Windows)
 - Kies "Scherm" en "Scherm volgen": de lampen nemen de kleuren van het pc-scherm over (zoals ambilight). Rechts stel je verdeling, kleurversterking en rust in. "Randen (ambilight)": lampen rond de tv nemen de kleur van de dichtstbijzijnde rand.
 - Bron "Camera op een tv": een webcam kijkt naar een tv; sleep het kader op de hoeken van het tv-beeld. Zo volgen de lampen ook een tv-kastje of Netflix-app.`,
 
   "help.page.timeline": `# Tijdlijn
-Zet scenes en effecten achter elkaar in de tijd, eventueel op een liedje.
-1. Maak een tijdlijn (+). Sleep scenes naar een scènespoor en effecten naar een effectspoor.
+Zet presets en effecten achter elkaar in de tijd, eventueel op een liedje.
+1. Maak een tijdlijn (+). Sleep presets naar een presetspoor en effecten naar een effectspoor.
 2. Sleep blokken om ze te verplaatsen; trek aan de randen om ze langer of korter te maken.
-3. Voeg muziek toe: de tijdlijn loopt dan precies mee met het liedje.
+3. Voeg muziek toe (alleen Windows): de tijdlijn loopt dan precies mee met het liedje.
 4. Start- en eindpunt en wachtpunten: bij een wachtpunt stopt de tijdlijn tot je op GO drukt.
 # Tips
 - Zet "Op de tel" aan met het juiste BPM, dan klikken blokken vast op de tellen.
@@ -105,15 +105,16 @@ Zet scenes en effecten achter elkaar in de tijd, eventueel op een liedje.
   "help.page.music": `# Muziek
 Laat het licht op de maat bewegen.
 1. Tik het tempo met TAP (of de spatiebalk), minstens 4 keer.
-2. Of laat de app luisteren: kies de microfoon of "geluid van deze pc" en zet luisteren aan.
+2. Of laat de app luisteren: kies de microfoon of (op Windows) "geluid van deze pc" en zet luisteren aan.
 3. Kies wat het geluid doet: helderheid op volume, bas of de tel; effecten op de maat laten stappen.
 4. Hieronder staan de geluidseffecten (kleuren op de bas, VU-meter, enz.).
 # Tips
 - Niets te zien? Kijk of de balkjes bewegen. Zo niet: ander geluidsapparaat kiezen of gevoeligheid omhoog.`,
 
   "help.page.faders": `# Faders
-Elk kanaal van de gekozen lampen los regelen, zoals op een lichttafel.
-- Kies eerst lampen op Bediening. Zonder keuze zie je alle lampen.
+Elk kanaal van een lamp los regelen, zoals op een lichttafel.
+- Kies bovenaan de lamp. Had je op Bediening lampen gekozen, dan staat de eerste daarvan er al.
+- "Alle lampen van dit type": de faders regelen dan alle lampen van hetzelfde type en dezelfde modus tegelijk.
 - Faders werken alleen als de modus "Faders" actief is (dat gaat vanzelf als je er een beweegt).`,
 
   "help.page.patch": `# Lampen
@@ -133,17 +134,19 @@ Controleren of alles aankomt.
 
   "help.page.integrations": `# Koppelingen
 Het licht bedienen vanaf andere apparaten en programma's.
-- Links: elke actie heeft een link (bijv. scene starten). Plak die in Home Assistant, een Stream Deck of een telefoon-automatisering.
+- Links: elke actie heeft een link (bijv. preset starten). Plak die in Home Assistant, een Stream Deck of een telefoon-automatisering.
 - WhatsApp: met een telefoon-app zoals MacroDroid kan een binnenkomend bericht een link openen, en zo het licht laten knipperen.
 - OSC en MIDI: voor lichttafels, controllers en andere software. Met MIDI-leren koppel je een knop door hem in te drukken.
 - Stream Deck: installeer de Companion-module met één knop.
-- Home Assistant: via MQTT verschijnt alles vanzelf (lampen, scènes, effecten, knoppen). Zie de kaart Home Assistant.
+- Home Assistant: via MQTT verschijnt alles vanzelf (lampen, presets, effecten, knoppen). Zie de kaart Home Assistant.
 - OSC: zie de kaart OSC voor alle adressen met voorbeelden.`,
 
   "help.page.settings": `# Instellingen
 - Taal, opslaan en openen van shows, back-ups.
 - Uitgang: de status van de dongle, herstellen als hij wegvalt, het logboek en tips.
 - Uitgangen: Art-Net en sACN voor DMX via het netwerk.
+- Telefoon of tablet: QR-code scannen en koppelen; gekoppelde apparaten kun je hier weer verwijderen.
+- Updates: zoekt nieuwe versies en installeert ze met een klik (je show blijft staan).
 - Vergrendelen: stel een PIN in en vergrendel. Anderen zien dan alleen een eenvoudige bediening.`,
 
   "help.page.operator": `# Eenvoudige bediening
@@ -152,7 +155,7 @@ Het licht bedienen vanaf andere apparaten en programma's.
 - Strobo: ingedrukt houden om te flitsen.
 - Helderheid: de schuif regelt alle lampen tegelijk.
 - Groepen: kies bovenaan "Alle lampen" of een groep; kleuren en effecten gelden dan alleen daarvoor.
-- Scènes: tik een knop voor een kant-en-klare lichtstand.
+- Presets: tik een knop voor een kant-en-klare lichtstand.
 - Kleuren: tik een kleur; de lampen gaan aan in die kleur (een effect op die lampen stopt).
 - Effecten: tik om te starten, nog eens om te stoppen. Met de schuif maak je het sneller of langzamer.
 - Muziek: tik TAP op de maat; effecten met ♪ lopen dan mee.
@@ -179,7 +182,7 @@ Het licht bedienen vanaf andere apparaten en programma's.
   "ch.redo": "Opnieuw (Ctrl+Y)",
   "ch.close": "Sluiten (Esc)",
   "ch.unsaved": "Je wijzigingen zijn niet opgeslagen. Toch sluiten?",
-  "ch.confirmDelete": "Patroon \"{name}\" verwijderen? Waar het gebruikt wordt (scènes, tijdlijn) stopt het.",
+  "ch.confirmDelete": "Patroon \"{name}\" verwijderen? Waar het gebruikt wordt (presets, tijdlijn) stopt het.",
   "ch.copySuffix": "(kopie)",
   "ch.duplicated": "Kopie gemaakt - je bewerkt nu de kopie.",
   "ch.running": "Loopt op de lampen. Wijzigingen zie je nu meteen.",
@@ -189,7 +192,7 @@ Het licht bedienen vanaf andere apparaten en programma's.
   "ch.help.3": "Heb je meer lampen dan kolommen, dan herhaalt het patroon zich (of kies bij Verdeling: uitrekken of spiegelen).",
   "ch.help.4": "Bovenaan zie je een voorbeeld, zonder dat de lampen meedoen. De stap die nu speelt licht op in het raster.",
   "ch.help.5": "Begin snel met een voorbeeld onder 'Beginnen met', en pas het daarna aan.",
-  "ch.help.6": "Klaar? 'Op de lampen' slaat op en start het patroon. Daarna staat het bij Effecten > Eigen en scherm, en is het te gebruiken in scènes, op de tijdlijn en in Companion.",
+  "ch.help.6": "Klaar? 'Op de lampen' slaat op en start het patroon. Daarna staat het bij Effecten > Eigen en scherm, en is het te gebruiken in presets, op de tijdlijn en in Companion.",
   "ch.play": "Voorbeeld afspelen",
   "ch.pause": "Voorbeeld pauzeren",
   "ch.previewHint": "Voorbeeld (de lampen doen niet mee)",
@@ -319,8 +322,8 @@ Het licht bedienen vanaf andere apparaten en programma's.
   "easy.tapHint": "Tik minstens 4 keer op de maat; effecten met ♪ lopen dan mee.",
   "easy.tlPlaying": "Speelt: {name}",
   "easy.settingsTitle": "Eenvoudige bediening",
-  "easy.settingsHelp": "De eenvoudige bediening heeft grote knoppen voor telefoon en tablet, en is ook wat anderen zien als de app vergrendeld is. Aan/uit, helderheid, blackout en scènes staan er altijd in; hier kies je wat er nog meer bij komt.",
-  "easy.settingsHint": "Wat er naast aan/uit, helderheid en scènes nog te zien is:",
+  "easy.settingsHelp": "De eenvoudige bediening heeft grote knoppen voor telefoon en tablet, en is ook wat anderen zien als de app vergrendeld is. Aan/uit, helderheid, blackout en presets staan er altijd in; hier kies je wat er nog meer bij komt.",
+  "easy.settingsHint": "Wat er naast aan/uit, helderheid en presets nog te zien is:",
   "easy.show.colors": "Kleuren",
   "easy.show.effects": "Effecten (en eigen patronen)",
   "easy.show.groups": "Groepen kiezen",
@@ -364,7 +367,7 @@ Het licht bedienen vanaf andere apparaten en programma's.
   "int.phoneAutoHint": "Kies wat er moet gebeuren; de link hieronder doet precies dat. Gebruik hem in de Opdrachten-app (iPhone) of MacroDroid (Android).",
   "int.whatShould": "Wat moet er gebeuren?",
   "int.qrTry": "Uitproberen: scan de code met de telefoon en open de link.",
-  "int.act.scene": "Scène: {name}",
+  "int.act.scene": "Preset: {name}",
   "int.act.flash": "Groen knipperen (5 s), bijv. voor een melding",
   "int.act.flashRed": "Rood knipperen (10 s)",
   "int.act.on": "Alle lampen aan",
@@ -396,7 +399,7 @@ Het licht bedienen vanaf andere apparaten en programma's.
   // ---------------------------------------------------------------- tijdschema
   "nav.schedule": "Planning",
   "sch.title": "Tijdschema",
-  "sch.help": "Laat het licht vanzelf iets doen op vaste tijden: bijvoorbeeld elke avond bij zonsondergang aan, om 23:30 uit, of op werkdagen om 08:00 een scène. De app (en de pc) moet daarvoor aan staan.",
+  "sch.help": "Laat het licht vanzelf iets doen op vaste tijden: bijvoorbeeld elke avond bij zonsondergang aan, om 23:30 uit, of op werkdagen om 08:00 een preset. De app (en de pc) moet daarvoor aan staan.",
   "sch.enabled": "Tijdschema actief",
   "sch.disabledNote": "Het tijdschema staat uit: er gebeurt niets automatisch.",
   "sch.empty": "Nog niets gepland. Voeg iets toe, of kies een voorbeeld hieronder.",
@@ -439,7 +442,7 @@ Het licht bedienen vanaf andere apparaten en programma's.
   "sch.lat": "Breedtegraad",
   "sch.lon": "Lengtegraad",
   "sch.myPlace": "Mijn locatie gebruiken",
-  "sch.pcOn": "Het tijdschema werkt alleen als DMX Light Control draait. Zet bij Instellingen 'pc wakker houden' aan. Was de pc in slaap, dan wordt alleen wat in de laatste 2 minuten had moeten gebeuren alsnog uitgevoerd.",
+  "sch.pcOn": "Het tijdschema werkt alleen als DMX Light Control draait. Op Windows: zet bij Instellingen > Uitgang 'Slaapstand voorkomen' aan. Was de pc in slaap, dan wordt alleen wat in de laatste 2 minuten had moeten gebeuren alsnog uitgevoerd.",
 
   // ---------------------------------------------------------------- scherm volgen
   "fx.screen": "Scherm volgen",
@@ -463,7 +466,7 @@ Het licht bedienen vanaf andere apparaten en programma's.
   "ha.status.connecting": "verbinden...",
   "ha.status.connected": "verbonden",
   "ha.status.error": "geen verbinding",
-  "ha.help": "Via MQTT verschijnt DMX Light Control vanzelf in Home Assistant als apparaat met lampen, scènes, effecten en knoppen. Daarmee werkt het ook in automatiseringen, dashboards en spraak (Google, Alexa, Assist) via Home Assistant.",
+  "ha.help": "Via MQTT verschijnt DMX Light Control vanzelf in Home Assistant als apparaat met lampen, presets, effecten en knoppen. Daarmee werkt het ook in automatiseringen, dashboards en spraak (Google, Alexa, Assist) via Home Assistant.",
   "ha.intro": "Bedien het licht vanuit Home Assistant: alles verschijnt vanzelf (MQTT-discovery).",
   "ha.enable": "Verbinden met Home Assistant (MQTT)",
   "ha.host": "Adres van Home Assistant / MQTT-broker",
@@ -483,37 +486,37 @@ Het licht bedienen vanaf andere apparaten en programma's.
   "ha.whatTitle": "Wat je in Home Assistant krijgt",
   "ha.what1": "Lamp 'Licht': aan/uit, helderheid, kleur en effect (ook je eigen patronen en Scherm volgen).",
   "ha.what2": "Een lamp per groep (aan/uit en kleur).",
-  "ha.what3": "Keuzelijsten 'Scène' en 'Effect', schuif 'Helderheid', schakelaars 'Blackout' en 'Strobo'.",
+  "ha.what3": "Keuzelijsten 'Preset' en 'Effect', schuif 'Helderheid', schakelaars 'Blackout' en 'Strobo'.",
   "ha.what4": "Knoppen: effecten stoppen, tijdlijn start/GO, tijdlijn stop, tap tempo.",
   "ha.what5": "Sensoren: dongle verbonden, BPM.",
   "ha.what6": "Tekstveld 'Opdracht': elke opdracht uit de opdrachtentaal (zie Opdrachten), bijv. 'flash green 5'.",
   "ha.exampleTitle": "Voorbeelden voor automatiseringen",
   "ha.exampleHint": "In een automatisering of script (YAML-modus). De namen van de entiteiten kunnen bij jou iets anders zijn.",
-  "ha.ex1": "Een scène kiezen",
+  "ha.ex1": "Een preset kiezen",
   "ha.ex2": "Een opdracht sturen (bijv. bij de deurbel)",
   "ha.ex3": "Alle lampen oranje op 60%",
 
   // ---------------------------------------------------------------- osc
-  "osc.help": "OSC (Open Sound Control) is een manier waarop apps, lichttafels en showsoftware elkaar berichten sturen over het netwerk. Elk bericht heeft een adres (zoals /dmxlicht/scene/1) en eventueel waarden.",
+  "osc.help": "OSC (Open Sound Control) is een manier waarop apps, lichttafels en showsoftware elkaar berichten sturen over het netwerk. Elk bericht heeft een adres (zoals /dmxlicht/preset/1) en eventueel waarden.",
   "osc.whatTitle": "Wat is OSC?",
   "osc.what": "Met OSC bedien je DMX Light Control vanuit apps als TouchOSC (telefoon/tablet), QLab, Bitfocus Companion, Resolume, Open Stage Control of Max. Elk bericht is een adres plus waarden. Het adres is gewoon een opdracht uit de opdrachtentaal, met / ertussen.",
   "osc.setupTitle": "Instellen",
   "osc.setup1": "Zet OSC hierboven aan (standaardpoort 8000).",
   "osc.setup2": "Stel in de andere app als doel in: host {host}, poort {port}, protocol UDP. Staat die app op deze pc, gebruik dan 127.0.0.1.",
-  "osc.setup3": "Komt er niets binnen? Bij Instellingen > Telefoon of tablet > 'Firewall openzetten' wordt ook de OSC-poort geopend (alleen voor je eigen netwerk).",
+  "osc.setup3": "Komt er niets binnen? Op Windows opent Instellingen > Telefoon of tablet > 'Firewall openzetten' ook de OSC-poort (alleen voor je eigen netwerk).",
   "osc.setup4": "Controle: hierboven staat 'laatst ontvangen' met het laatste bericht.",
   "osc.rulesTitle": "Zo werkt een adres",
-  "osc.rule1": "/dmxlicht/ vooraan mag, maar hoeft niet: /scene/1 werkt ook.",
+  "osc.rule1": "/dmxlicht/ vooraan mag, maar hoeft niet: /preset/1 werkt ook.",
   "osc.rule2": "Delen van de opdracht staan in het adres (/color/red) of als waarde (/color met de tekst \"red\"); allebei mag.",
-  "osc.rule3": "Knoppen: waarde 1 = indrukken, 0 = loslaten. Bij scène, effect, kleur, flash, tap, aan/uit en tijdlijn wordt het loslaten genegeerd, dus een gewone knop werkt goed.",
+  "osc.rule3": "Knoppen: waarde 1 = indrukken, 0 = loslaten. Bij preset, effect, kleur, flash, tap, aan/uit en tijdlijn wordt het loslaten genegeerd, dus een gewone knop werkt goed.",
   "osc.rule4": "Faders: /dmxlicht/master met een kommagetal 0.0-1.0 (0 tot 100%), of een heel getal 0-100.",
-  "osc.rule5": "Namen met spaties als tekstwaarde sturen: /dmxlicht/scene met \"Rood licht\". Scènes mogen ook met hun nummer: /scene/2 = de tweede scène.",
+  "osc.rule5": "Namen met spaties als tekstwaarde sturen: /dmxlicht/preset met \"Rood licht\". Presets mogen ook met hun nummer: /preset/2 = de tweede preset.",
   "osc.examplesTitle": "Voorbeelden",
   "osc.address": "Adres",
   "osc.args": "Waarde(n)",
   "osc.does": "Doet",
-  "osc.ex.scenePos": "Eerste scène",
-  "osc.ex.sceneName": "Scène op naam",
+  "osc.ex.scenePos": "Eerste preset",
+  "osc.ex.sceneName": "Preset op naam",
   "osc.ex.blackout": "Blackout aan / uit / wisselen",
   "osc.ex.masterFloat": "Helderheid met een fader (0.0-1.0)",
   "osc.ex.masterInt": "Helderheid in procenten",
@@ -540,8 +543,8 @@ Het licht bedienen vanaf andere apparaten en programma's.
   "osc.ex.tlSeek": "Naar 30 seconden",
   "osc.ex.recover": "USB-verbinding herstellen",
   "osc.appsTitle": "Tips per app",
-  "osc.app1": "TouchOSC: zet bij een knop het OSC-adres (bijv. /dmxlicht/scene/1); de knop stuurt zelf 1 bij indrukken en 0 bij loslaten. Een fader op /dmxlicht/master stuurt 0.0-1.0.",
-  "osc.app2": "QLab: Network cue, type OSC, bestemming = deze pc en poort; bericht bijv. /dmxlicht/scene \"Pauze\".",
+  "osc.app1": "TouchOSC: zet bij een knop het OSC-adres (bijv. /dmxlicht/preset/1); de knop stuurt zelf 1 bij indrukken en 0 bij loslaten. Een fader op /dmxlicht/master stuurt 0.0-1.0.",
+  "osc.app2": "QLab: Network cue, type OSC, bestemming = deze pc en poort; bericht bijv. /dmxlicht/preset \"Pauze\".",
   "osc.app3": "Bitfocus Companion: gebruik liever de DMX Light Control-module (Koppelingen > Stream Deck); met de generieke OSC-module kan het ook.",
   "osc.app4": "Resolume / Open Stage Control / Max: stuur naar dezelfde host en poort; de adressen zijn hetzelfde.",
   "osc.names": "Alle effectnamen en kleuren",
@@ -553,13 +556,13 @@ Laat het licht vanzelf iets doen op vaste momenten.
 1. Klik 'Toevoegen' (of kies een voorbeeld).
 2. Kies wanneer: een tijd, of zonsondergang/-opkomst met minuten ervoor of erna.
 3. Kies de dagen (alles aan = elke dag), of 'Eén keer' op een datum.
-4. Kies wat er moet gebeuren: aan, uit, een scène, een effect, een tijdlijn... of een eigen opdracht.
+4. Kies wat er moet gebeuren: aan, uit, een preset, een effect, een tijdlijn... of een eigen opdracht.
 5. 'Overvloeien in': laat het licht heel geleidelijk veranderen, bijv. 30 minuten voor een wekker (zonsopkomst).
 6. 'Nu doen' probeert het meteen.
 # Goed om te weten
 - Rechts staat wat er de komende dagen gebeurt.
 - Voor zonsopkomst/-ondergang: kies je plaats.
-- De app moet draaien. Zet 'pc wakker houden' aan bij Instellingen.`,
+- De app moet draaien. Op Windows: zet bij Instellingen > Uitgang 'Slaapstand voorkomen' aan. Een Raspberry Pi draait altijd door.`,
   // ---------------------------------------------------------------- camera op een tv
   "cam.source": "Bron",
   "cam.sourceHelp": "Dit pc-scherm: wat er op het scherm van deze pc staat. Camera op een tv: een webcam kijkt naar een tv (of beamerscherm); je geeft met een kader aan waar de tv in beeld is. Zo werkt het ook met een tv-kastje, Netflix-app of spelcomputer.",

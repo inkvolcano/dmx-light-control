@@ -49,19 +49,25 @@ if [ ! -f "$HERE/DmxLicht" ] || [ ! -d "$HERE/wwwroot" ]; then
   exit 1
 fi
 
-case "$(uname -m)" in
-  aarch64|arm64) ;;
-  *) echo "Dit pakket is voor 64-bit ARM (Raspberry Pi OS 64-bit); deze computer is $(uname -m)."
+# the program must match this computer: the Pi package (linux-arm64) or the one for a normal Linux pc (linux-x64,
+# Bouwen-Linux.bat linux-x64). Byte 18 of an ELF file says for which processor it is: b7 = arm64, 3e = x86-64.
+elf="$(od -An -tx1 -j18 -N1 "$HERE/DmxLicht" 2>/dev/null | tr -d ' \n' || true)"
+case "$(uname -m):$elf" in
+  aarch64:b7|arm64:b7|x86_64:3e|amd64:3e) ;;
+  *) echo "Dit pakket past niet bij deze computer ($(uname -m)): gebruik -linux-arm64 voor een Raspberry Pi, -linux-x64 voor een pc."
      echo "Op een 32-bit Raspberry Pi OS werkt het niet: installeer de 64-bit versie."
      exit 1 ;;
 esac
 
 echo "[1/6] Benodigde pakketten..."
 need=()
-ldconfig -p | grep -q 'libusb-1.0.so.0' || need+=(libusb-1.0-0)
+# grep without -q: with pipefail, grep -q stopping at the first hit makes ldconfig fail (SIGPIPE), which looks like
+# "not found" and then runs apt-get on every install and update (and fails without internet)
+have_lib() { ldconfig -p 2>/dev/null | grep -F "$1" >/dev/null; }
+have_lib 'libusb-1.0.so.0' || need+=(libusb-1.0-0)
 command -v arecord >/dev/null 2>&1 || need+=(alsa-utils)
 command -v curl >/dev/null 2>&1 || need+=(curl)        # the update helper fetches the checksum from GitHub
-if ! ldconfig -p | grep -q 'libicuuc.so'; then
+if ! have_lib 'libicuuc.so'; then
   icu="$(apt-cache search --names-only '^libicu[0-9]+$' 2>/dev/null | awk '{print $1}' | sort -V | tail -n 1)"
   need+=("${icu:-libicu-dev}")
 fi

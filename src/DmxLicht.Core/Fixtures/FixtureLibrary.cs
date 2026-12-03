@@ -29,7 +29,12 @@ public sealed class FixtureLibrary
                 try
                 {
                     FixtureType t = JsonSerializer.Deserialize<FixtureType>(File.ReadAllText(file), Json.Options);
-                    if (t?.Id == null || t.Modes.Count == 0) continue;
+                    if (t?.Id == null || t.Modes == null || t.Modes.Count == 0) continue;
+                    // a hand-made file with a mode without channels ("channels": null) would crash building the rig
+                    // (also at start-up): leave those modes out
+                    t.Modes.RemoveAll(m => m?.Channels == null);
+                    t.Modes.ForEach(m => m.Channels.RemoveAll(c => c == null));
+                    if (t.Modes.Count == 0) { Log.Write("Lamptype niet geladen (" + Path.GetFileName(file) + "): geen kanalen"); continue; }
                     t.Custom = true;
                     foreach (FixtureMode m in t.Modes)
                         if (m.Footprint < 1) m.Footprint = m.Channels.Select(c => c.Number).DefaultIfEmpty(1).Max();

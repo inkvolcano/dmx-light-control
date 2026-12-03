@@ -74,4 +74,29 @@ public class NetworkOutputTests
         }
         finally { o.Stop(); }
     }
+
+    [Fact]
+    public void ReconnectWhileSendingIsNotAnError()
+    {
+        // the settings page calls Reconnect from a web request while the send thread is using the socket
+        using var rx = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int port = ((IPEndPoint)rx.Client.LocalEndPoint!).Port;
+        var o = new ArtNetOutput { Host = "127.0.0.1", Port = port, MinIntervalMs = 0 };
+        o.Start();
+        try
+        {
+            var f = new byte[513];
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; sw.ElapsedMilliseconds < 1500; i++)
+            {
+                f[1] = (byte)i;
+                o.SetFrame(f, 512);
+                o.Reconnect();
+                Thread.SpinWait(2000);
+            }
+            Assert.Equal(0, o.Diagnostics.Errors);
+            Assert.True(o.Diagnostics.Frames > 0);
+        }
+        finally { o.Stop(); }
+    }
 }

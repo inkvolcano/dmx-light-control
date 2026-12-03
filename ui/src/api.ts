@@ -216,8 +216,12 @@ export interface RigFixtureInfo {
 
 export interface AddressConflict { fixtureA: string; fixtureB: string; from: number; to: number }
 
+/** The picture behind the stage: place and size as fractions of the stage. */
+export interface StageImage { file: string; x: number; y: number; w: number; h: number; opacity: number }
+
 export interface FullState {
   name: string | null;
+  stageImage?: StageImage | null;
   undo: number;
   redo: number;
   patch: PatchedFixture[];
@@ -354,6 +358,15 @@ export const api = {
   goTimeline: (id: string) => call("POST", "timeline/go", { id }),
   nextTimeline: (id: string) => call("POST", "timeline/next", { id }),
   prevTimeline: (id: string) => call("POST", "timeline/prev", { id }),
+  uploadStageImage: async (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch("api/stage/image/upload", { method: "POST", body: fd, headers: headers(false) });
+    if (!res.ok) throw new Error(await res.text());
+    return (await res.json()) as { file: string };
+  },
+  /** Place, size and see-through of the stage picture; null takes it away. */
+  stageImage: (img: StageImage | null) => call("POST", "stage/image/layout", img ?? {}),
   uploadAudio: async (file: File) => {
     const fd = new FormData();
     fd.append("file", file);

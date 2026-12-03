@@ -36,6 +36,8 @@ public static class Selection
     /// <summary>Recalls a scene on these lamps only; the other lamps keep what they do.</summary>
     public static void ApplyScene(Scene scene, ShowState s, IReadOnlyCollection<string> ids)
     {
+        // no lamps (a scene whose lamps were all deleted): nothing changes, and no empty scene effect is left behind
+        if (ids.Count == 0) return;
         SceneState st = SceneOps.Clone(scene.State);
         FixtureLook all = SceneOps.UniformLook(st);   // a one-colour scene also colours lamps it does not know
         foreach (string id in ids)

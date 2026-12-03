@@ -69,11 +69,13 @@ sealed class MidiControl : IDisposable
                 input = new MidiIn(index);
                 input.MessageReceived += OnMessage;
 #else
-                input = new LinuxMidiIn(LinuxMidiIn.Ports()[index].Path);
+                LinuxMidiIn opened = new(LinuxMidiIn.Ports()[index].Path);
+                input = opened;
                 input.Received += m => Handle(new Message(m.Type, m.Channel, m.Number, m.Value));
                 input.Failed += why =>
                 {
-                    lock (sync) { Error = why; Log.Write("MIDI: " + why); Close(); }
+                    // only this input: a failure reported late (while switching devices) must not close the new one
+                    lock (sync) { if (input != opened) return; Error = why; Log.Write("MIDI: " + why); Close(); }
                 };
 #endif
                 input.Start();
@@ -94,7 +96,9 @@ sealed class MidiControl : IDisposable
             _ => null,
         };
         if (m == null) return;
-        Handle(m);
+        // this runs on Windows' MIDI callback: an exception escaping here would end the whole app
+        try { Handle(m); }
+        catch (Exception ex) { Log.Write("MIDI-opdracht fout: " + ex.Message); }
     }
 #endif
 

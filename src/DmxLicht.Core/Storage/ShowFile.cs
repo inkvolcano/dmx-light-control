@@ -3,6 +3,21 @@ using DmxLicht.Core.Show;
 
 namespace DmxLicht.Core.Storage;
 
+/// <summary>
+/// The picture behind the lamps on the stage. Place and size are fractions of the stage (0..1; it may stick out),
+/// so it stays put on every screen size. The file lives in Instellingen\Podium.
+/// </summary>
+public sealed class StageImage
+{
+    public string File { get; set; }
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double W { get; set; } = 1;
+    public double H { get; set; } = 1;
+    /// <summary>0.05..1: a faint picture keeps the lamps easy to see.</summary>
+    public double Opacity { get; set; } = 0.6;
+}
+
 /// <summary>App preferences (not part of the light show itself).</summary>
 public sealed class AppSettings
 {
@@ -95,6 +110,8 @@ public sealed class ShowFile
     public List<Timeline> Timelines { get; set; } = new();
     /// <summary>Planned actions (times, days, sunrise/sunset).</summary>
     public ScheduleSettings Schedule { get; set; } = new();
+    /// <summary>A picture behind the lamps on the stage (a floor plan, a photo of the room), or null.</summary>
+    public StageImage StageImage { get; set; }
     public AppSettings Settings { get; set; } = new();
 
     public static string DefaultPath => Path.Combine(Log.Dir, "show.json");

@@ -191,8 +191,9 @@ export function CameraFrameEditor({ corners, onChange }: { corners: number[]; on
         {([["keyV", "cam.keyV"], ["keyH", "cam.keyH"], ["rotate", "cam.rotate"], ["size", "cam.size"], ["x", "cam.moveX"], ["y", "cam.moveY"]] as const).map(([k, label]) => (
           <div key={k} className="keystone-row">
             <span className="muted small">{t(label)}</span>
-            <button className="btn sm" onClick={() => tool(k, -1)}>−</button>
-            <button className="btn sm" onClick={() => tool(k, 1)}>+</button>
+            {/* "−"/"+" alone say nothing to a screen reader: name them after the row */}
+            <button className="btn sm" onClick={() => tool(k, -1)} aria-label={t(label) + " −"}>−</button>
+            <button className="btn sm" onClick={() => tool(k, 1)} aria-label={t(label) + " +"}>+</button>
           </div>
         ))}
       </div>

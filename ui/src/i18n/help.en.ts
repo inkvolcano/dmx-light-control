@@ -15,14 +15,14 @@ export const helpEn: Record<string, string> = {
 2. Go to Fixtures and add your fixtures (drag or "Add"). Give each one the same DMX address and mode as on the fixture's display.
 3. Click "Find" on Fixtures: the fixture flashes white, so you know which one is which.
 4. Go to Control: click fixtures (or none = all) and pick a colour. The slider at the top sets the brightness.
-5. Save what you like as a scene ("Save" next to the scenes). One click brings it back later.
+5. Save what you like as a preset ("Save" next to the presets). One click brings it back later.
 # Next
 - Effects: pick an effect (chase, rainbow, police...) or make your own chase.
-- Timeline: put scenes and effects in a sequence, optionally to music.
+- Timeline: put presets and effects in a sequence, optionally to music.
 - Music: make the light move to the beat (TAP or listening through the microphone).
 - Settings: a PIN and lock for a simple operator view for others.
 # Good to know
-- Everything is saved automatically in the Instellingen folder next to DmxLicht.exe.
+- Everything is saved automatically in the Instellingen folder next to DmxLicht.exe (on a Raspberry Pi in /var/lib/dmx-light-control).
 - Ctrl+Z undoes almost everything.`,
 
   "help.trouble.text": `# Fixtures do nothing
@@ -57,8 +57,8 @@ export const helpEn: Record<string, string> = {
 - Address: the first channel of a fixture. A 7-channel fixture at address 1 uses 1-7; the next one starts at 8.
 - Mode: how many channels a fixture uses (e.g. 6ch or 10ch). Must match the setting on the fixture itself.
 - uDMX: the small USB dongle that connects the PC to the DMX cable.
-- Scene: a saved lighting look (colours, effects) you recall with one click.
-- Transition time: how long it takes to fade to a new colour or scene.
+- Preset: a saved lighting look (colours, effects) you recall with one click.
+- Transition time: how long it takes to fade to a new colour or preset.
 - Effect: a moving pattern (chase, blink, rainbow).
 - Chase: an effect you make yourself, step by step.
 - Group: a set of fixtures (e.g. "Front" and "Back") to control separately or give their own effect.
@@ -72,12 +72,12 @@ export const helpEn: Record<string, string> = {
 Turn fixtures on and off and pick colours here.
 1. Click a fixture on the stage to select it (Ctrl/Shift = more). Nothing selected = all fixtures.
 2. Click a colour. With the checkbox at the colours, a fixture that is off turns on too.
-3. Scenes (top): click to recall, "Save" stores the current light. ⋯ changes name, colour and transition time; drag to reorder.
+3. Presets (top): click to recall, "Save" stores the current light. ⋯ changes name, colour and transition time; drag to reorder.
 4. Groups: make groups of fixtures to select them in one go.
-5. Transition time: how smoothly colours and scenes fade into each other.
+5. Transition time: how smoothly colours and presets fade into each other.
 # Tips
 - Drag fixtures on the stage to match the real setup.
-- "Examples" next to the scenes makes a set of scenes for your fixtures in one go.`,
+- "Examples" next to the presets makes a set of presets for your fixtures in one go.`,
 
   "help.page.effects": `# Effects
 Pick an effect: it runs at once. Click again to stop.
@@ -86,16 +86,16 @@ Pick an effect: it runs at once. Click again to stop.
 3. Effects with ♪ react to music: turn on listening or tap the tempo on Music.
 # Own chases
 - Choose "Own chases" and "New chase" to make your own chase or pattern.
-- Your chases then appear among the effects, on the timeline, in scenes and in Companion.
-# Follow the screen
+- Your chases then appear among the effects, on the timeline, in presets and in Companion.
+# Follow the screen (Windows only)
 - Choose "Screen" and "Follow the screen": the fixtures take over the PC screen's colours (like ambilight). Set spread, colour boost and calmness on the right. "Edges (ambilight)": fixtures around the TV take the colour of the nearest edge.
 - Source "Camera on a TV": a webcam looks at a TV; drag the frame onto the corners of the TV picture. So the fixtures also follow a TV box or Netflix app.`,
 
   "help.page.timeline": `# Timeline
-Put scenes and effects in a sequence, optionally to a song.
-1. Make a timeline (+). Drag scenes to a scene track and effects to an effect track.
+Put presets and effects in a sequence, optionally to a song.
+1. Make a timeline (+). Drag presets to a preset track and effects to an effect track.
 2. Drag blocks to move them; drag the edges to make them longer or shorter.
-3. Add music: the timeline then follows the song exactly.
+3. Add music (Windows only): the timeline then follows the song exactly.
 4. Start and end points and wait points: at a wait point the timeline stops until you press GO.
 # Tips
 - Turn on "Snap to beat" with the right BPM so blocks snap to the beats.
@@ -105,15 +105,16 @@ Put scenes and effects in a sequence, optionally to a song.
   "help.page.music": `# Music
 Make the light move to the beat.
 1. Tap the tempo with TAP (or the space bar), at least 4 times.
-2. Or let the app listen: choose the microphone or "this PC's sound" and turn listening on.
+2. Or let the app listen: choose the microphone or (on Windows) "this PC's sound" and turn listening on.
 3. Choose what the sound does: brightness on volume, bass or the beat; effects stepping on the beat.
 4. Below are the sound effects (colours on the bass, VU meter, etc.).
 # Tips
 - Nothing happens? Check that the bars move. If not, choose another sound device or raise the sensitivity.`,
 
   "help.page.faders": `# Faders
-Set every channel of the selected fixtures separately, like on a lighting desk.
-- Select fixtures on Control first. Without a selection you see all fixtures.
+Set every channel of a fixture separately, like on a lighting desk.
+- Choose the fixture at the top. If you selected fixtures on Control, the first of them is already there.
+- "All fixtures of this type": the faders then set all fixtures of the same type and mode at once.
 - Moving a fader switches the output to "Faders" mode.`,
 
   "help.page.patch": `# Fixtures
@@ -133,17 +134,19 @@ Check that everything arrives.
 
   "help.page.integrations": `# Integrations
 Control the light from other devices and programs.
-- Links: every action has a link (e.g. start a scene). Paste it into Home Assistant, a Stream Deck or a phone automation.
+- Links: every action has a link (e.g. start a preset). Paste it into Home Assistant, a Stream Deck or a phone automation.
 - WhatsApp: with a phone app like MacroDroid an incoming message can open a link and make the light flash.
 - OSC and MIDI: for lighting desks, controllers and other software. With MIDI learn you link a button by pressing it.
 - Stream Deck: install the Companion module with one button.
-- Home Assistant: over MQTT everything appears by itself (lights, scenes, effects, buttons). See the Home Assistant card.
+- Home Assistant: over MQTT everything appears by itself (lights, presets, effects, buttons). See the Home Assistant card.
 - OSC: see the OSC card for all addresses with examples.`,
 
   "help.page.settings": `# Settings
 - Language, saving and opening shows, backups.
 - Output: dongle status, recovering when it drops out, the log and tips.
 - Outputs: Art-Net and sACN for DMX over the network.
+- Phone or tablet: scan the QR code and pair; paired devices can be removed here again.
+- Updates: looks for new versions and installs them with one click (your show stays).
 - Lock: set a PIN and lock. Others then only see a simple operator view.`,
 
   "help.page.operator": `# Easy controls
@@ -152,7 +155,7 @@ Control the light from other devices and programs.
 - Strobe: hold it down to flash.
 - Brightness: the slider controls all fixtures together.
 - Groups: choose "All fixtures" or a group at the top; colours and effects then apply only to it.
-- Scenes: tap a button for a ready-made look.
+- Presets: tap a button for a ready-made look.
 - Colours: tap a colour; the fixtures turn on in that colour (an effect on them stops).
 - Effects: tap to start, again to stop. The slider makes it faster or slower.
 - Music: tap TAP to the beat; effects with ♪ then follow it.
@@ -178,7 +181,7 @@ Control the light from other devices and programs.
   "ch.redo": "Redo (Ctrl+Y)",
   "ch.close": "Close (Esc)",
   "ch.unsaved": "Your changes are not saved. Close anyway?",
-  "ch.confirmDelete": "Delete chase \"{name}\"? Where it is used (scenes, timeline) it stops.",
+  "ch.confirmDelete": "Delete chase \"{name}\"? Where it is used (presets, timeline) it stops.",
   "ch.copySuffix": "(copy)",
   "ch.duplicated": "Copy made - you are now editing the copy.",
   "ch.running": "Running on the fixtures. Changes now show right away.",
@@ -188,7 +191,7 @@ Control the light from other devices and programs.
   "ch.help.3": "With more fixtures than columns the pattern repeats (or choose stretch or mirror under Spread).",
   "ch.help.4": "The preview at the top runs without the fixtures. The step that plays now lights up in the grid.",
   "ch.help.5": "Start quickly from an example under 'Start from', then adjust it.",
-  "ch.help.6": "Done? 'On the fixtures' saves and starts the chase. It then appears under Effects > Own chases and can be used in scenes, on the timeline and in Companion.",
+  "ch.help.6": "Done? 'On the fixtures' saves and starts the chase. It then appears under Effects > Own chases and can be used in presets, on the timeline and in Companion.",
   "ch.play": "Play preview",
   "ch.pause": "Pause preview",
   "ch.previewHint": "Preview (the fixtures don't follow)",
@@ -316,8 +319,8 @@ Control the light from other devices and programs.
   "easy.tapHint": "Tap at least 4 times to the beat; effects with ♪ then follow it.",
   "easy.tlPlaying": "Playing: {name}",
   "easy.settingsTitle": "Easy controls",
-  "easy.settingsHelp": "Easy controls have big buttons for phones and tablets, and are also what others see when the app is locked. On/off, brightness, blackout and scenes are always there; choose what else to show here.",
-  "easy.settingsHint": "Shown besides on/off, brightness and scenes:",
+  "easy.settingsHelp": "Easy controls have big buttons for phones and tablets, and are also what others see when the app is locked. On/off, brightness, blackout and presets are always there; choose what else to show here.",
+  "easy.settingsHint": "Shown besides on/off, brightness and presets:",
   "easy.show.colors": "Colours",
   "easy.show.effects": "Effects (and own chases)",
   "easy.show.groups": "Choose groups",
@@ -359,7 +362,7 @@ Control the light from other devices and programs.
   "int.phoneAutoHint": "Choose what should happen; the link below does exactly that. Use it in the Shortcuts app (iPhone) or MacroDroid (Android).",
   "int.whatShould": "What should happen?",
   "int.qrTry": "Try it: scan the code with the phone and open the link.",
-  "int.act.scene": "Scene: {name}",
+  "int.act.scene": "Preset: {name}",
   "int.act.flash": "Flash green (5 s), e.g. for a notification",
   "int.act.flashRed": "Flash red (10 s)",
   "int.act.on": "All fixtures on",
@@ -390,7 +393,7 @@ Control the light from other devices and programs.
   "easy.lessColors": "Fewer colours",
   "nav.schedule": "Schedule",
   "sch.title": "Schedule",
-  "sch.help": "Let the light do things by itself at set times: e.g. on at sunset every evening, off at 23:30, or a scene at 08:00 on weekdays. The app (and the PC) must be running.",
+  "sch.help": "Let the light do things by itself at set times: e.g. on at sunset every evening, off at 23:30, or a preset at 08:00 on weekdays. The app (and the PC) must be running.",
   "sch.enabled": "Schedule active",
   "sch.disabledNote": "The schedule is off: nothing happens automatically.",
   "sch.empty": "Nothing planned yet. Add something, or pick an example below.",
@@ -433,7 +436,7 @@ Control the light from other devices and programs.
   "sch.lat": "Latitude",
   "sch.lon": "Longitude",
   "sch.myPlace": "Use my location",
-  "sch.pcOn": "The schedule only works while DMX Light Control runs. Turn on 'keep PC awake' in Settings. If the PC was asleep, only what should have happened in the last 2 minutes still runs.",
+  "sch.pcOn": "The schedule only works while DMX Light Control runs. On Windows: turn on 'Prevent sleep' in Settings > Output. If the PC was asleep, only what should have happened in the last 2 minutes still runs.",
 
   "fx.screen": "Follow the screen",
   "fxcat.screen": "Screen",
@@ -455,7 +458,7 @@ Control the light from other devices and programs.
   "ha.status.connecting": "connecting...",
   "ha.status.connected": "connected",
   "ha.status.error": "not connected",
-  "ha.help": "Over MQTT, DMX Light Control appears in Home Assistant by itself as a device with lights, scenes, effects and buttons. So it works in automations, dashboards and voice (Google, Alexa, Assist) through Home Assistant.",
+  "ha.help": "Over MQTT, DMX Light Control appears in Home Assistant by itself as a device with lights, presets, effects and buttons. So it works in automations, dashboards and voice (Google, Alexa, Assist) through Home Assistant.",
   "ha.intro": "Control the light from Home Assistant: everything appears by itself (MQTT discovery).",
   "ha.enable": "Connect to Home Assistant (MQTT)",
   "ha.host": "Address of Home Assistant / MQTT broker",
@@ -475,36 +478,36 @@ Control the light from other devices and programs.
   "ha.whatTitle": "What you get in Home Assistant",
   "ha.what1": "Light 'Licht': on/off, brightness, colour and effect (also your own chases and Follow the screen).",
   "ha.what2": "A light per group (on/off and colour).",
-  "ha.what3": "Selects 'Scène' and 'Effect', slider 'Helderheid', switches 'Blackout' and 'Strobo'.",
+  "ha.what3": "Selects 'Preset' and 'Effect', slider 'Helderheid', switches 'Blackout' and 'Strobo'.",
   "ha.what4": "Buttons: stop effects, timeline start/GO, timeline stop, tap tempo.",
   "ha.what5": "Sensors: dongle connected, BPM.",
   "ha.what6": "Text field 'Opdracht': any command of the command language (see Commands), e.g. 'flash green 5'.",
   "ha.exampleTitle": "Examples for automations",
   "ha.exampleHint": "In an automation or script (YAML mode). Entity names may differ slightly on your system.",
-  "ha.ex1": "Choose a scene",
+  "ha.ex1": "Choose a preset",
   "ha.ex2": "Send a command (e.g. on the doorbell)",
   "ha.ex3": "All fixtures orange at 60%",
 
-  "osc.help": "OSC (Open Sound Control) is how apps, lighting desks and show software send each other messages over the network. Each message has an address (like /dmxlicht/scene/1) and optional values.",
+  "osc.help": "OSC (Open Sound Control) is how apps, lighting desks and show software send each other messages over the network. Each message has an address (like /dmxlicht/preset/1) and optional values.",
   "osc.whatTitle": "What is OSC?",
   "osc.what": "With OSC you control DMX Light Control from apps like TouchOSC (phone/tablet), QLab, Bitfocus Companion, Resolume, Open Stage Control or Max. Each message is an address plus values. The address is simply a command from the command language, with / in between.",
   "osc.setupTitle": "Setting up",
   "osc.setup1": "Turn OSC on above (default port 8000).",
   "osc.setup2": "In the other app set the target: host {host}, port {port}, protocol UDP. If that app runs on this PC, use 127.0.0.1.",
-  "osc.setup3": "Nothing arrives? Settings > Phone or tablet > 'Open firewall' also opens the OSC port (only for your own network).",
+  "osc.setup3": "Nothing arrives? On Windows, Settings > Phone or tablet > 'Open firewall' also opens the OSC port (only for your own network).",
   "osc.setup4": "Check: 'last received' above shows the latest message.",
   "osc.rulesTitle": "How an address works",
-  "osc.rule1": "/dmxlicht/ in front is allowed but optional: /scene/1 works too.",
+  "osc.rule1": "/dmxlicht/ in front is allowed but optional: /preset/1 works too.",
   "osc.rule2": "Parts of the command go in the address (/color/red) or as a value (/color with the text \"red\"); both are fine.",
-  "osc.rule3": "Buttons: value 1 = press, 0 = release. For scene, effect, colour, flash, tap, on/off and timeline the release is ignored, so a normal button works well.",
+  "osc.rule3": "Buttons: value 1 = press, 0 = release. For preset, effect, colour, flash, tap, on/off and timeline the release is ignored, so a normal button works well.",
   "osc.rule4": "Faders: /dmxlicht/master with a float 0.0-1.0 (0 to 100%), or a whole number 0-100.",
-  "osc.rule5": "Send names with spaces as a text value: /dmxlicht/scene with \"Red light\". Scenes also work by number: /scene/2 = the second scene.",
+  "osc.rule5": "Send names with spaces as a text value: /dmxlicht/preset with \"Red light\". Presets also work by number: /preset/2 = the second preset.",
   "osc.examplesTitle": "Examples",
   "osc.address": "Address",
   "osc.args": "Value(s)",
   "osc.does": "Does",
-  "osc.ex.scenePos": "First scene",
-  "osc.ex.sceneName": "Scene by name",
+  "osc.ex.scenePos": "First preset",
+  "osc.ex.sceneName": "Preset by name",
   "osc.ex.blackout": "Blackout on / off / toggle",
   "osc.ex.masterFloat": "Brightness from a fader (0.0-1.0)",
   "osc.ex.masterInt": "Brightness in percent",
@@ -531,8 +534,8 @@ Control the light from other devices and programs.
   "osc.ex.tlSeek": "To 30 seconds",
   "osc.ex.recover": "Recover the USB connection",
   "osc.appsTitle": "Tips per app",
-  "osc.app1": "TouchOSC: give a button the OSC address (e.g. /dmxlicht/scene/1); it sends 1 on press and 0 on release by itself. A fader on /dmxlicht/master sends 0.0-1.0.",
-  "osc.app2": "QLab: Network cue, type OSC, destination = this PC and port; message e.g. /dmxlicht/scene \"Break\".",
+  "osc.app1": "TouchOSC: give a button the OSC address (e.g. /dmxlicht/preset/1); it sends 1 on press and 0 on release by itself. A fader on /dmxlicht/master sends 0.0-1.0.",
+  "osc.app2": "QLab: Network cue, type OSC, destination = this PC and port; message e.g. /dmxlicht/preset \"Break\".",
   "osc.app3": "Bitfocus Companion: preferably use the DMX Light Control module (Integrations > Stream Deck); the generic OSC module also works.",
   "osc.app4": "Resolume / Open Stage Control / Max: send to the same host and port; the addresses are the same.",
   "osc.names": "All effect names and colours",
@@ -544,13 +547,13 @@ Let the light do things by itself at set moments.
 1. Click 'Add' (or pick an example).
 2. Choose when: a time, or sunset/sunrise with minutes before or after.
 3. Choose the days (all on = every day), or 'Once' on a date.
-4. Choose what should happen: on, off, a scene, an effect, a timeline... or your own command.
+4. Choose what should happen: on, off, a preset, an effect, a timeline... or your own command.
 5. 'Fade over': let the light change very gradually, e.g. 30 minutes for an alarm (sunrise).
 6. 'Run now' tries it right away.
 # Good to know
 - On the right you see what happens in the coming days.
 - For sunrise/sunset: choose your place.
-- The app must be running. Turn on 'keep PC awake' in Settings.`,
+- The app must be running. On Windows: turn on 'Prevent sleep' in Settings > Output. A Raspberry Pi keeps running anyway.`,
   "cam.source": "Source",
   "cam.sourceHelp": "This PC's screen: what is on this PC's screen. Camera on a TV: a webcam looks at a TV (or projector screen); you mark with a frame where the TV is in the picture. So it also works with a TV box, Netflix app or game console.",
   "cam.fromScreen": "This PC's screen",

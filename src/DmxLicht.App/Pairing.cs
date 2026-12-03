@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using DmxLicht.Core.Engine;
@@ -15,7 +14,7 @@ static class Pairing
 {
     public const string Cookie = "dmxdev";
     static string code = NewCodeValue();
-    static readonly ConcurrentDictionary<string, (int Count, DateTime Since)> attempts = new();
+    static readonly GuessLimiter attempts = new(8, TimeSpan.FromMinutes(1));
 
     public static string Code => code;
     /// <summary>Raised with the new code (the Linux build shows it in the journal and in koppelcode.txt).</summary>
@@ -43,18 +42,22 @@ static class Pairing
     }
 
     /// <summary>Checks the code; on success stores a new device and returns its secret (for the cookie), else null.</summary>
-    public static (string Token, string Error) TryPair(LightEngine engine, string given, string name, string ip)
+    public static (string Token, string Error) TryPair(LightEngine engine, string given, string name, System.Net.IPAddress address)
     {
-        var now = DateTime.Now;
-        var a = attempts.AddOrUpdate(ip ?? "?", _ => (1, now), (_, o) => now - o.Since > TimeSpan.FromMinutes(1) ? (1, now) : (o.Count + 1, o.Since));
-        if (a.Count > 8) return (null, "too many attempts, wait a minute");
+        var now = DateTime.UtcNow;
+        string ip = address?.ToString();
+        string who = RequestGuard.GuessKey(address);
+        if (attempts.Blocked(who, now)) return (null, "too many attempts, wait a minute");
         if (string.IsNullOrWhiteSpace(given) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given.Trim()), Encoding.UTF8.GetBytes(code)))
+        {
+            attempts.Failed(who, now);
             return (null, "wrong code");
+        }
         string token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var dev = new PairedDevice { Name = string.IsNullOrWhiteSpace(name) ? "Telefoon" : name.Trim()[..Math.Min(60, name.Trim().Length)], TokenHash = Hash(token) };
         engine.Change(s => { s.Settings.Devices ??= new(); s.Settings.Devices.Add(dev); }, undoable: false);
         NewCode();   // single use
-        attempts.TryRemove(ip ?? "?", out _);
+        attempts.Succeeded(who);
         DmxLicht.Core.Log.Write("Apparaat gekoppeld: " + dev.Name + " (" + ip + ")");
         return (token, null);
     }

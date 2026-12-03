@@ -35,6 +35,9 @@ public class ControlTests
             Assert.Equal("ok", Commands.Run(e, "scene \"rood licht\""));
             Assert.Equal("s1", e.Show.State.ActiveScene);
             Assert.Equal("ok", Commands.Run(e, "scene 1"));
+            // presets were called scenes: both words work
+            Assert.Equal("ok", Commands.Run(e, "preset 1"));
+            Assert.Null(Commands.Validate(e, "preset 1"));
             Assert.StartsWith("scene not found", Commands.Run(e, "scene paars"));
 
             Assert.Equal("ok", Commands.Run(e, "color blauw Voor"));     // Dutch colour name, group by name
@@ -91,6 +94,7 @@ public class ControlTests
         Assert.Equal("scene \"Rood licht\"", OscServer.ToCommand(m));
         Assert.Equal("master 0.75", OscServer.ToCommand(Assert.Single(OscServer.Parse(OscServer.Build("/master", 0.75f)))));
         Assert.Equal("scene 3", OscServer.ToCommand(Assert.Single(OscServer.Parse(OscServer.Build("/scene/3", 1f)))));
+        Assert.Equal("preset 3", OscServer.ToCommand(Assert.Single(OscServer.Parse(OscServer.Build("/preset/3", 1f)))));
         Assert.Null(OscServer.ToCommand(Assert.Single(OscServer.Parse(OscServer.Build("/scene/3", 0f)))));  // release
         Assert.Equal("blackout 0", OscServer.ToCommand(Assert.Single(OscServer.Parse(OscServer.Build("/blackout", 0)))));
         // a fader at full sends 1.0: that is 100 %, not 1 %
@@ -105,6 +109,59 @@ public class ControlTests
             Assert.Equal(1, e.Read(s => s.State.BrightnessPercent));
             // OSC sends numbers as floats: "scene 1.0" is scene 1
             Assert.Equal("ok", OscCmd(e, "/dmxlicht/scene", 1f, extra: 1f));
+        }
+    }
+
+    [Fact]
+    public void ASceneForSomeLampsByCommandChangesOnlyThose()
+    {
+        var (e, _) = Engine();
+        using (e)
+        {
+            e.Change(s =>
+            {
+                s.State.Looks["a"] = new FixtureLook { On = true, Color = ColorRef.Palette("blue") };
+                s.State.Looks["b"] = new FixtureLook { On = true, Color = ColorRef.Palette("green") };
+                // saved with only lamp a chosen, while b was off
+                var sc = new Scene { Id = "s2", Name = "Alleen links", FadeMs = 0, Lamps = new() { "a" } };
+                sc.State.Looks["a"] = new FixtureLook { On = true, Color = ColorRef.Palette("red") };
+                sc.State.Looks["b"] = new FixtureLook { On = false };
+                s.Scenes.Add(sc);
+            });
+            Assert.Equal("ok", Commands.Run(e, "preset \"Alleen links\""));
+            Assert.Equal("red", e.Show.State.Looks["a"].Color.Key);
+            Assert.True(e.Show.State.Looks["b"].On);                   // the other lamp keeps what it did
+            Assert.Equal("green", e.Show.State.Looks["b"].Color.Key);
+        }
+    }
+
+    [Fact]
+    public void ASceneByCommandKeepsAPlayingTimelinesEffects()
+    {
+        var (e, _) = Engine();
+        using (e)
+        {
+            e.Change(s => s.State.Layers.Add(new EffectLayer { GroupId = "*", Source = TimelinePlayer.Source, Effect = new() }));
+            Assert.Equal("ok", Commands.Run(e, "scene 1"));
+            Assert.Single(e.Show.State.Layers, l => l.Source == TimelinePlayer.Source);
+        }
+    }
+
+    [Fact]
+    public void NotANumberDoesNotBreakTheTempoOrTheTimeline()
+    {
+        // an OSC float can be NaN: "/timeline/seek NaN" or "/bpm NaN"
+        var (e, _) = Engine();
+        using (e)
+        {
+            e.Change(s => s.Timelines.Add(new Timeline { Name = "Song" }));
+            Assert.Equal("ok", Commands.Run(e, "bpm NaN"));
+            Assert.True(double.IsFinite(e.Beat.Bpm));
+            Assert.True(double.IsFinite(e.Beat.Position(e.Ms)));
+            e.Beat.SetBpm(double.NaN, e.Ms);
+            Assert.True(double.IsFinite(e.Beat.Bpm));
+            Assert.Equal("ok", Commands.Run(e, "timeline seek NaN"));
+            Assert.True(double.IsFinite(e.Read(_ => e.Timeline.PositionMs)));
         }
     }
 

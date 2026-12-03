@@ -219,7 +219,7 @@ public class TimelineTests
     /// <summary>The editor's rows: one for all lamps, one per lamp.</summary>
     static (ShowFile show, Timeline t, ManualClock clock, TimelinePlayer player) LampRows()
     {
-        var show = new ShowFile();
+        var show = new ShowFile { Patch = { new PatchedFixture { Id = "a" }, new PatchedFixture { Id = "b" } } };
         var red = new Scene { Id = "red", FadeMs = 0 };
         red.State.Looks["a"] = new FixtureLook { On = true, Color = ColorRef.Palette("red") };
         red.State.Looks["b"] = new FixtureLook { On = true, Color = ColorRef.Palette("red") };
@@ -279,8 +279,6 @@ public class TimelineTests
     public void AScenesSavedForSomeLampsChangesOnlyThose()
     {
         var (show, t, clock, player) = LampRows();
-        show.Patch.Add(new PatchedFixture { Id = "a" });
-        show.Patch.Add(new PatchedFixture { Id = "b" });
         show.Scenes.First(x => x.Id == "blue").Lamps = new() { "b" };
         Assert.Equal(new[] { "b" }, SceneOps.LampsOf(show.Scenes.First(x => x.Id == "blue"), new[] { "a", "b" }));
         Assert.Null(SceneOps.LampsFor(new[] { "a", "b" }, new[] { "a", "b" }));   // every lamp = no list
@@ -292,5 +290,51 @@ public class TimelineTests
         clock.PositionMs = 1500; player.Tick(show, _ => { });
         Assert.Equal("red", show.State.Looks["a"].Color.Key);
         Assert.Equal("blue", show.State.Looks["b"].Color.Key);
+    }
+
+    [Fact]
+    public void StopThenPlayBeforeTheNextFrameStillStartsAtTheStartPoint()
+    {
+        // e.g. "timeline stop" and "timeline play" from one Companion button: both arrive within one frame
+        var (show, t, clock, player, fades) = Setup();
+        t.StartMs = 1000;
+        player.Play(t);
+        clock.PositionMs = 5000; player.Tick(show, fades.Add);
+        player.Stop();
+        player.Play(t);
+        Assert.Equal(1000, clock.PositionMs);
+        Assert.True(clock.Playing);
+        player.Tick(show, fades.Add);
+        Assert.Equal(t.Id, player.TimelineId);                // the stop that was asked for does not end the new play
+    }
+
+    [Fact]
+    public void TheRowOfADeletedLampDoesNothing()
+    {
+        var (show, t, clock, player) = LampRows();
+        t.Tracks[1].Clips.Add(new TimelineClip { Kind = ClipKind.Scene, SceneId = "blue", StartMs = 0 });
+        t.Tracks[1].Clips.Add(new TimelineClip { Kind = ClipKind.Effect, StartMs = 0, LengthMs = 4000, Effect = new EffectSettings { EffectIndex = 3 } });
+        show.Patch.RemoveAll(p => p.Id == "b");               // the lamp is deleted, its row stays
+        show.State.Mode = OutputMode.Effect;
+        player.Play(t);
+        player.Tick(show, _ => { });
+        Assert.False(show.State.Looks.ContainsKey("b"));
+        Assert.Empty(show.State.Held);
+        Assert.DoesNotContain(show.State.Layers, l => l.FixtureIds?.Contains("b") == true);
+    }
+
+    [Fact]
+    public void ASceneWhoseLampsWereAllDeletedChangesNothing()
+    {
+        var (show, t, clock, player) = LampRows();
+        var fx = new Scene { Id = "fx", FadeMs = 0, Lamps = new() { "gone" } };
+        fx.State.Mode = OutputMode.Effect;
+        show.Scenes.Add(fx);
+        show.State.ActiveScene = "red";
+        t.Tracks[0].Clips.Add(new TimelineClip { Kind = ClipKind.Scene, SceneId = "fx", StartMs = 0 });
+        player.Play(t);
+        player.Tick(show, _ => { });
+        Assert.Empty(show.State.Layers);                       // no scene effect on no lamps
+        Assert.Equal("red", show.State.ActiveScene);
     }
 }

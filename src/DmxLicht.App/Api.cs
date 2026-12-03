@@ -30,8 +30,66 @@ static class Api
     public sealed record PairRequest(string Code, string Name);
 
     /// <summary>Null when the request comes from this PC, else a 403 (things only the PC itself may do).</summary>
-    static IResult LocalOnly(HttpContext ctx) =>
-        ctx.Connection.RemoteIpAddress is { } ip && System.Net.IPAddress.IsLoopback(ip) ? null : Results.Text("only on this PC", statusCode: 403);
+    static IResult LocalOnly(HttpContext ctx) => IsLocal(ctx) ? null : Results.Text("only on this PC", statusCode: 403);
+
+    const string LocalItem = "dmx.local";
+
+    /// <summary>
+    /// Is this request from this PC itself (no pairing, no key, no PIN for a backup)? Loopback is not enough on its own:
+    /// a web page open in a browser on this PC also arrives over loopback. So also: a Host name a browser on this PC
+    /// uses (not some name pointed at 127.0.0.1, DNS rebinding), and not made for a page of another site.
+    /// </summary>
+    static bool IsLocal(HttpContext ctx)
+    {
+        if (ctx.Items.TryGetValue(LocalItem, out object known)) return (bool)known;
+        bool local = ctx.Connection.RemoteIpAddress is { } ip && System.Net.IPAddress.IsLoopback(ip)
+                     && RequestGuard.TrustedLocalHost(ctx.Request.Host.Host, OwnNames())
+                     && !CrossSite(ctx);
+        ctx.Items[LocalItem] = local;
+        return local;
+    }
+
+    static bool CrossSite(HttpContext ctx) =>
+        RequestGuard.CrossSite(ctx.Request.Headers.Origin, ctx.Request.Headers["Sec-Fetch-Site"], ctx.Request.Host.Value);
+
+    /// <summary>The names a browser on this PC may use for it: the computer name (also .local and with its domain).</summary>
+    static readonly string[] machineNames = MachineNames();
+    static string[] MachineNames()
+    {
+        var names = new List<string>();
+        try { names.Add(Environment.MachineName); names.Add(System.Net.Dns.GetHostName()); } catch { }
+        string domain = null;
+        try { domain = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().DomainName; } catch { }
+        foreach (string n in names.ToList())
+        {
+            names.Add(n + ".local");
+            if (!string.IsNullOrWhiteSpace(domain)) names.Add(n + "." + domain.Trim('.'));
+        }
+        return names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+    static IEnumerable<string> OwnNames() => machineNames.Append(MdnsResponder.HostName);
+
+    /// <summary>Does the request carry the trigger key (?key=...)?</summary>
+    static bool HasKey(HttpContext ctx, LightEngine engine)
+    {
+        string key = engine.Show.Settings.Control?.TriggerKey;
+        return !string.IsNullOrEmpty(key) && ctx.Request.Query["key"] is { Count: > 0 } k && k[0] == key;
+    }
+
+    // Wrong PINs per device: a 4-digit PIN is otherwise guessed in seconds by any paired phone.
+    static readonly GuessLimiter pinGuesses = new(10, TimeSpan.FromMinutes(1));
+
+    /// <summary>Is <paramref name="given"/> the operator PIN (true when there is none)? Counts wrong guesses per device.</summary>
+    static bool PinOk(HttpContext ctx, string given, string pin)
+    {
+        if (string.IsNullOrEmpty(pin)) return true;
+        string who = RequestGuard.GuessKey(ctx.Connection.RemoteIpAddress);
+        DateTime now = DateTime.UtcNow;
+        if (pinGuesses.Blocked(who, now)) return false;
+        if (given == pin) { pinGuesses.Succeeded(who); return true; }
+        if (!string.IsNullOrEmpty(given)) pinGuesses.Failed(who, now);
+        return false;
+    }
     /// <summary>Ready-made scenes to add; with Ids (the lamps chosen on the stage) spread over those lamps only.</summary>
     public sealed record TemplatesRequest(string[] Keys, Dictionary<string, string> Names, string[] Ids);
     public sealed record PinRequest(string Pin, string NewPin, bool? Locked);
@@ -57,21 +115,39 @@ static class Api
         "/api/patch", "/api/groups", "/api/scenes/save", "/api/scenes/remove", "/api/scenes/order", "/api/timelines",
         "/api/settings", "/api/library", "/api/audio/upload", "/api/test", "/api/midi/learn",
         "/api/undo", "/api/redo", "/api/shows", "/api/restore", "/api/companion", "/api/scene-templates",
-        "/api/chases", "/api/output/usb-power", "/api/phone/firewall", "/api/schedule", "/api/update/install",
+        "/api/chases", "/api/stage/image/upload", "/api/stage/image/layout", "/api/output/usb-power", "/api/phone/firewall", "/api/schedule", "/api/update/install",
     };
 
     public static void Map(WebApplication app, LightEngine engine, AudioInput audio, Func<AppSettings, string> applySettings)
     {
+        // cross-site requests: a page from another site may not change anything or open the live socket through a
+        // browser that can reach us (this PC, or a phone when pairing is off), unless it knows the trigger key
+        app.Use(async (ctx, next) =>
+        {
+            string path = ctx.Request.Path.Value ?? "";
+            string m = ctx.Request.Method;
+            bool api = path.StartsWith("/api", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/ws", StringComparison.OrdinalIgnoreCase);
+            bool changes = !(HttpMethods.IsGet(m) || HttpMethods.IsHead(m) || HttpMethods.IsOptions(m)) || ctx.WebSockets.IsWebSocketRequest;
+            if (api && changes && CrossSite(ctx) && !HasKey(ctx, engine))
+            {
+                ctx.Response.StatusCode = 403;
+                await ctx.Response.WriteAsync("cross-site request refused");
+                return;
+            }
+            await next();
+        });
+
         // pairing: devices on the network need to be paired before they can use the API or the live socket
         app.Use(async (ctx, next) =>
         {
             string path = ctx.Request.Path.Value ?? "";
             bool api = path.StartsWith("/api", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/ws", StringComparison.OrdinalIgnoreCase);
-            bool local = ctx.Connection.RemoteIpAddress is { } rip && System.Net.IPAddress.IsLoopback(rip);
-            if (!api || local || !engine.Show.Settings.RequirePairing
+            if (!api || IsLocal(ctx) || !engine.Show.Settings.RequirePairing
                 || path.StartsWith("/api/pair", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/api/cmd", StringComparison.OrdinalIgnoreCase)          // trigger links: own key check
-                || (ctx.Request.Query["key"] is var k && k.Count > 0 && k[0] == engine.Show.Settings.Control?.TriggerKey && !string.IsNullOrEmpty(k[0]))
+                // the key (Companion, dashboards) reads state and the live socket (a GET upgrade); it does not change
+                // the setup: trigger links get shared with other services, and settings could switch pairing off
+                || ((HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method)) && HasKey(ctx, engine))
                 || Pairing.IsPaired(engine, ctx.Request.Cookies[Pairing.Cookie]))
             {
                 await next();
@@ -87,7 +163,7 @@ static class Api
             string path = ctx.Request.Path.Value ?? "";
             if (st.Locked && !string.IsNullOrEmpty(st.OperatorPin) && !HttpMethods.IsGet(ctx.Request.Method)
                 && Protected.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase))
-                && ctx.Request.Headers["X-Dmx-Pin"] != st.OperatorPin)
+                && !PinOk(ctx, ctx.Request.Headers["X-Dmx-Pin"], st.OperatorPin))
             {
                 ctx.Response.StatusCode = 403;
                 await ctx.Response.WriteAsync("locked");
@@ -131,18 +207,18 @@ static class Api
         });
         api.MapPost("/shows/new", () =>
         {
-            // a new show keeps the lamps and groups; looks, scenes and timelines start empty
+            // a new show keeps the lamps, groups and the stage picture; looks, presets and timelines start empty
             ShowContent c = engine.Read(ShowContent.From);
-            engine.Replace(new ShowContent { Patch = c.Patch, Groups = c.Groups, State = new ShowState { Music = c.State.Music } });
+            engine.Replace(new ShowContent { Patch = c.Patch, Groups = c.Groups, StageImage = c.StageImage, State = new ShowState { Music = c.State.Music } });
             return Results.Ok();
         });
         api.MapPost("/shows/remove", (NameRequest r) => { ShowLibrary.Delete(r.Name); return Results.Ok(); });
         app.MapGet("/api/backup", (HttpContext ctx) =>
         {
             // the settings hold the PIN and passwords: only this PC, or a device that knows the PIN
-            bool local = ctx.Connection.RemoteIpAddress is { } bip && System.Net.IPAddress.IsLoopback(bip);
             string pin = engine.Show.Settings.OperatorPin;
-            if (!local && !string.IsNullOrEmpty(pin) && ctx.Request.Headers["X-Dmx-Pin"] != pin && ctx.Request.Query["pin"] != pin)
+            string given = new[] { ctx.Request.Headers["X-Dmx-Pin"].ToString(), ctx.Request.Query["pin"].ToString() }.FirstOrDefault(p => p.Length > 0);
+            if (!IsLocal(ctx) && !PinOk(ctx, given, pin))
                 return Results.Text("locked", statusCode: 403);
             ctx.Response.ContentType = "application/zip";
             ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"DMX-Light-Control-backup-{DateTime.Now:yyyyMMdd-HHmm}.zip\"";
@@ -177,15 +253,11 @@ static class Api
         }).DisableAntiforgery();
 
         // ---------- operator lock ----------
-        api.MapPost("/unlock", (PinRequest r) =>
+        api.MapPost("/unlock", (HttpContext ctx, PinRequest r) =>
+            PinOk(ctx, r?.Pin, engine.Show.Settings.OperatorPin) ? Results.Ok() : Results.Text("wrong pin", statusCode: 403));
+        api.MapPost("/lock/setup", (HttpContext ctx, PinRequest r) =>
         {
-            string pin = engine.Show.Settings.OperatorPin;
-            return string.IsNullOrEmpty(pin) || r.Pin == pin ? Results.Ok() : Results.Text("wrong pin", statusCode: 403);
-        });
-        api.MapPost("/lock/setup", (PinRequest r) =>
-        {
-            string pin = engine.Show.Settings.OperatorPin;
-            if (!string.IsNullOrEmpty(pin) && r.Pin != pin) return Results.Text("wrong pin", statusCode: 403);
+            if (!PinOk(ctx, r?.Pin, engine.Show.Settings.OperatorPin)) return Results.Text("wrong pin", statusCode: 403);
             engine.Change(s =>
             {
                 if (r.NewPin != null) s.Settings.OperatorPin = r.NewPin.Trim().Length == 0 ? null : r.NewPin.Trim();
@@ -198,7 +270,8 @@ static class Api
         api.MapPost("/library/save", (FixtureType t) =>
         {
             if (t == null || string.IsNullOrWhiteSpace(t.Model) || t.Modes.Count == 0) return Results.BadRequest("model and at least one mode needed");
-            t.Id = string.IsNullOrWhiteSpace(t.Id) || FixtureLibrary.BuiltIn().Any(b => b.Id == t.Id)
+            // the id becomes the file name: one that could point outside the Fixtures folder gets a new one
+            t.Id = !RequestGuard.SafeFileId(t.Id) || FixtureLibrary.BuiltIn().Any(b => b.Id == t.Id)
                 ? "custom-" + System.Text.RegularExpressions.Regex.Replace((t.Manufacturer + "-" + t.Model).ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-')
                 : t.Id;
             foreach (FixtureMode m in t.Modes)
@@ -233,7 +306,8 @@ static class Api
         // From another device the key is required: ?key=... (shown on the Koppelingen page).
         IResult RunCommand(HttpContext ctx, string path)
         {
-            bool local = ctx.Connection.RemoteIpAddress is { } ip && System.Net.IPAddress.IsLoopback(ip);
+            // a link on a page of another site, followed by a browser on this PC, needs the key like any other device
+            bool local = IsLocal(ctx);
             string key = engine.Show.Settings.Control?.TriggerKey;
             if (!local && !string.IsNullOrEmpty(key) && ctx.Request.Query["key"] != key)
                 return Results.Text("wrong or missing key", statusCode: 403);
@@ -279,6 +353,8 @@ static class Api
         {
             if (t == null) return Results.BadRequest();
             if (string.IsNullOrWhiteSpace(t.Id)) t.Id = PatchedFixture.NewId();
+            // only a song from the Audio folder (a full path or URL would make the player open anything)
+            t.AudioFile = string.IsNullOrWhiteSpace(t.AudioFile) ? null : Path.GetFileName(t.AudioFile.Replace('\\', '/'));
             t.LengthMs = Math.Clamp(t.LengthMs, 1000, 6 * 3600_000);
             t.Bpm = Math.Clamp(t.Bpm, 30, 300);
             foreach (TimelineTrack k in t.Tracks)
@@ -333,6 +409,52 @@ static class Api
         api.MapPost("/timeline/stop", () => { engine.WithTimeline((p, _) => p.Stop()); return Results.Ok(); });
         api.MapPost("/timeline/seek", (SeekRequest r) => { engine.WithTimeline((p, _) => p.Seek(r.Ms)); return Results.Ok(); });
 
+        // ---------- a picture behind the stage ----------
+        string[] imageTypes = { ".png", ".jpg", ".jpeg", ".webp", ".gif" };   // no SVG: it could carry script
+        api.MapPost("/stage/image/upload", async (IFormFile file) =>
+        {
+            if (file == null || file.Length == 0) return Results.BadRequest();
+            if (file.Length > 20_000_000) return Results.BadRequest("too large");
+            string ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (!imageTypes.Contains(ext)) return Results.BadRequest("unsupported");
+            string name = string.Concat(Path.GetFileNameWithoutExtension(file.FileName).Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_')).Trim('_');
+            if (name.Length == 0) name = "podium";
+            if (name.Length > 60) name = name[..60];
+            Directory.CreateDirectory(Program.StageDir);
+            string target = name + ext;
+            for (int i = 2; File.Exists(Path.Combine(Program.StageDir, target)); i++) target = name + "-" + i + ext;
+            await using (var fs = File.Create(Path.Combine(Program.StageDir, target))) await file.CopyToAsync(fs);
+            return Results.Ok(new { file = target });
+        }).DisableAntiforgery();
+        api.MapPost("/stage/image/layout", (StageImage img) =>
+        {
+            // null (or no file) = take the picture away
+            engine.Change(s =>
+            {
+                if (img?.File == null) { s.StageImage = null; return; }
+                string f = Path.GetFileName(img.File);
+                if (f != img.File || !File.Exists(Path.Combine(Program.StageDir, f))) return;
+                static double Fin(double v, double d) => double.IsFinite(v) ? v : d;
+                s.StageImage = new StageImage
+                {
+                    File = f,
+                    X = Math.Clamp(Fin(img.X, 0), -5, 5), Y = Math.Clamp(Fin(img.Y, 0), -5, 5),
+                    W = Math.Clamp(Fin(img.W, 1), 0.02, 10), H = Math.Clamp(Fin(img.H, 1), 0.02, 10),
+                    Opacity = Math.Clamp(Fin(img.Opacity, 0.6), 0.05, 1),
+                };
+            });
+            return Results.Ok();
+        });
+        api.MapGet("/stage/image/{file}", (string file) =>
+        {
+            string f = Path.GetFileName(file ?? "");
+            string path = Path.Combine(Program.StageDir, f);
+            string ext = Path.GetExtension(f).ToLowerInvariant();
+            if (f != file || !imageTypes.Contains(ext) || !File.Exists(path)) return Results.NotFound();
+            string type = ext switch { ".png" => "image/png", ".webp" => "image/webp", ".gif" => "image/gif", _ => "image/jpeg" };
+            return Results.File(path, type);
+        });
+
         api.MapPost("/audio/upload", async (IFormFile file) =>
         {
             if (file == null || file.Length == 0) return Results.BadRequest();
@@ -360,8 +482,13 @@ static class Api
         {
             string path = Path.Combine(Program.AudioDir, Path.GetFileName(file ?? ""));
             if (!File.Exists(path)) return Results.NotFound();
-            var (len, peaks) = SongClock.Peaks(path, 2000);
-            return Results.Json(new { lengthMs = len, peaks }, Json.Compact);
+            try
+            {
+                var (len, peaks) = SongClock.Peaks(path, 2000);
+                return Results.Json(new { lengthMs = len, peaks }, Json.Compact);
+            }
+            // a damaged file, or Linux (no song playback): an answer instead of a server error
+            catch (Exception ex) { return Results.Text("not playable: " + ex.Message, statusCode: 400); }
         });
 
         // ---------- music / sound-to-light ----------
@@ -796,6 +923,8 @@ static class Api
                 settings.OperatorPin = s.Settings.OperatorPin;   // only changed via /lock/setup
                 settings.Locked = s.Settings.Locked;
                 settings.Devices = s.Settings.Devices;   // managed by the pairing endpoints only
+                // the web server cannot listen outside 1..65535: such a port would keep the app from starting
+                if (settings.Port is < 1 or > 65535) settings.Port = s.Settings.Port;
                 settings.Mqtt ??= s.Settings.Mqtt ?? new MqttSettings();
                 settings.HiddenPages = (settings.HiddenPages ?? new()).Where(p => !string.IsNullOrWhiteSpace(p) && p != "settings").Distinct().Take(50).ToList();
                 // four buttons, each a scene id or empty
@@ -878,9 +1007,8 @@ static class Api
         }, Json.Compact));
         api.MapGet("/camera/snapshot", async (HttpContext ctx) =>
         {
-            // a camera picture of the room stays on this PC: not served to phones/tablets
-            if (ctx.Connection.RemoteIpAddress is not { } ip || !System.Net.IPAddress.IsLoopback(ip))
-                return Results.Text("camera preview only on this PC", statusCode: 403);
+            // a camera picture of the room stays on this PC: not served to phones/tablets (nor to a rebound web page)
+            if (!IsLocal(ctx)) return Results.Text("camera preview only on this PC", statusCode: 403);
             ScreenSampler.WantPreview();
             for (int i = 0; i < 30; i++)
             {
@@ -893,8 +1021,7 @@ static class Api
         // what screen sync sees (monitor or straightened TV), for placing the lamp markers; stays on this PC
         api.MapGet("/screen/snapshot", async (HttpContext ctx) =>
         {
-            if (ctx.Connection.RemoteIpAddress is not { } ip || !System.Net.IPAddress.IsLoopback(ip))
-                return Results.Text("screen picture only on this PC", statusCode: 403);
+            if (!IsLocal(ctx)) return Results.Text("screen picture only on this PC", statusCode: 403);
             ScreenSyncSettings set = engine.Read(s => s.State.ScreenSync) ?? new ScreenSyncSettings();
             if (set.Source == ScreenSource.Camera) ScreenSampler.WantPreview();
             for (int i = 0; i < 30; i++)
@@ -911,8 +1038,7 @@ static class Api
         });
         api.MapPost("/camera/detect", async (HttpContext ctx) =>
         {
-            if (ctx.Connection.RemoteIpAddress is not { } ip || !System.Net.IPAddress.IsLoopback(ip))
-                return Results.Text("only on this PC", statusCode: 403);
+            if (LocalOnly(ctx) is IResult denied) return denied;
             ScreenSampler.WantPreview();
             for (int i = 0; i < 30; i++)
             {
@@ -1008,13 +1134,13 @@ static class Api
         // ---------- pairing ----------
         api.MapGet("/pair", (HttpContext ctx) =>
         {
-            bool local = ctx.Connection.RemoteIpAddress is { } ip && System.Net.IPAddress.IsLoopback(ip);
+            bool local = IsLocal(ctx);
             bool paired = local || Pairing.IsPaired(engine, ctx.Request.Cookies[Pairing.Cookie]);
             return Results.Json(new { required = engine.Show.Settings.RequirePairing && !local, paired }, Json.Compact);
         });
         api.MapPost("/pair", (HttpContext ctx, PairRequest r) =>
         {
-            var (token, error) = Pairing.TryPair(engine, r?.Code, r?.Name, ctx.Connection.RemoteIpAddress?.ToString());
+            var (token, error) = Pairing.TryPair(engine, r?.Code, r?.Name, ctx.Connection.RemoteIpAddress);
             if (token == null) return Results.Json(new { ok = false, error }, Json.Compact, statusCode: 403);
             ctx.Response.Cookies.Append(Pairing.Cookie, token, new CookieOptions
             {
@@ -1237,6 +1363,7 @@ static class Api
             groups = s.Groups,
             timelines = s.Timelines,
             schedule = s.Schedule,
+            stageImage = s.StageImage,
             scenes = s.Scenes.Select(x => new { x.Id, x.Name, x.Color, x.FadeMs, mode = x.State.Mode, lamps = SceneOps.LampsOf(x, s.Patch.Select(p => p.Id).ToList()) }),
             identify = s.State.Identify.ToArray(),
             settings = PublicSettings(s.Settings),

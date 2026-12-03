@@ -88,6 +88,10 @@ static class Updater
                     foreach (string ext in new[] { ".zip", Suffix }.Distinct())
                         foreach (string f in Directory.GetFiles(dir, prefix + "*" + ext))
                             if (!IsNewer(Path.GetFileName(f)[prefix.Length..], Log.AppVersion)) File.Delete(f);
+            // an unpacked update that never got installed (a failed or interrupted attempt): a whole app each
+            if (Directory.Exists(dir))
+                foreach (string d in Directory.GetDirectories(dir, "nieuw-*"))
+                    try { Directory.Delete(d, true); } catch { }
         }
         catch { }
         // Linux: how the last update went (the helper writes it; after a failed one the old version runs again)
@@ -143,6 +147,16 @@ static class Updater
     /// <summary>Downloads, verifies and unpacks the latest release; then starts the swap and closes the app.</summary>
     public static async Task InstallAsync(Action exitApp)
     {
+        // one at a time: two devices pressing "install" would write the same download (or start the helper twice)
+        if (Interlocked.CompareExchange(ref installing, 1, 0) != 0) return;
+        try { await InstallOnceAsync(exitApp); }
+        finally { Volatile.Write(ref installing, 0); }
+    }
+
+    static int installing;
+
+    static async Task InstallOnceAsync(Action exitApp)
+    {
         if (State is "downloading" or "installing") return;
         if (!CanInstall)
         {
@@ -194,6 +208,12 @@ static class Updater
             string appDir = AppContext.BaseDirectory.TrimEnd('\\');
             // start the new version the way this one was started (--browser, --headless, ...)
             string args = string.Join(" ", Environment.GetCommandLineArgs().Skip(1).Select(x => "\"" + x.Replace("\"", "") + "\""));
+            // The folders reach the script as environment variables (the script inherits ours), never as text in it:
+            // cmd reads a .cmd file in the old OEM code page, so a folder like "C:\Users\Noël" written into the file
+            // would be a different folder for cmd, and a "%" in a name would be expanded as a variable.
+            Environment.SetEnvironmentVariable("DMXLICHT_UPDATE_APP", appDir);
+            Environment.SetEnvironmentVariable("DMXLICHT_UPDATE_STAGE", stage);
+            Environment.SetEnvironmentVariable("DMXLICHT_UPDATE_ARGS", args);
             string script = Path.Combine(Path.GetTempPath(), "dmxlicht-update.cmd");
             File.WriteAllText(script,
                 "@echo off\r\n" +
@@ -202,16 +222,16 @@ static class Updater
                 ":wait\r\n" +
                 // full paths: a "find" from Git or Cygwin earlier in PATH would end the wait too soon
                 "\"%SystemRoot%\\System32\\tasklist.exe\" /FI \"PID eq %PID%\" 2>nul | \"%SystemRoot%\\System32\\find.exe\" \"%PID%\" >nul && (\"%SystemRoot%\\System32\\ping.exe\" -n 2 127.0.0.1 >nul & goto wait)\r\n" +
-                $"cd /d \"{appDir}\"\r\n" +
+                "cd /d \"%DMXLICHT_UPDATE_APP%\" || exit /b 1\r\n" +
                 // Windows keeps a just-closed program locked for a moment (and virus scanners may too); a locked
                 // exe can still be renamed, so move it aside and put the new one in its place
                 "if exist DmxLicht.old.exe del /f /q DmxLicht.old.exe >nul 2>&1\r\n" +
                 "move /y DmxLicht.exe DmxLicht.old.exe >nul 2>&1\r\n" +
-                $"robocopy \"{stage}\" \"{appDir}\" /E /XD Instellingen /R:30 /W:1 /NFL /NDL /NJH /NJS >nul\r\n" +
+                "robocopy \"%DMXLICHT_UPDATE_STAGE%\" \"%DMXLICHT_UPDATE_APP%\" /E /XD Instellingen /R:30 /W:1 /NFL /NDL /NJH /NJS >nul\r\n" +
                 // anything went wrong: the old version comes back, so the app always starts again
                 "if not exist DmxLicht.exe move /y DmxLicht.old.exe DmxLicht.exe >nul 2>&1\r\n" +
-                $"start \"\" \"{Path.Combine(appDir, "DmxLicht.exe")}\" {args}\r\n" +
-                $"rmdir /s /q \"{stage}\" >nul 2>&1\r\n" +
+                "start \"\" \"%DMXLICHT_UPDATE_APP%\\DmxLicht.exe\" %DMXLICHT_UPDATE_ARGS%\r\n" +
+                "rmdir /s /q \"%DMXLICHT_UPDATE_STAGE%\" >nul 2>&1\r\n" +
                 "del \"%~f0\"\r\n");
             Log.Write($"Bijwerken naar {rel.Version}: app sluit en start opnieuw");
             Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });

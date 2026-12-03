@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useT } from "../i18n";
 import { pages } from "../pages/pageList";
-import { useShow } from "../store";
+import { onLinux, useShow } from "../store";
 import { Icon } from "./Icon";
 
 type Item = { id: string; label: string; kind: string; icon: string; swatch?: string; run: () => void };
@@ -35,7 +35,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { id: "a-off", label: t("cmd.allOff"), kind: t("cmd.action"), icon: "power", run: () => api.looks([], false) },
       { id: "a-bo", label: s.blackout ? t("cmd.blackoutOff") : t("cmd.blackoutOn"), kind: t("cmd.action"), icon: "moon", run: () => api.master({ blackout: !s.blackout }) },
       { id: "a-stop", label: t("cmd.stopEffect"), kind: t("cmd.action"), icon: "stop", run: () => api.mode("static") },
-      { id: "a-screen", label: t("ss.start"), kind: t("cmd.action"), icon: "monitor", run: () => api.effect({ ...s.effect, screenSync: true, chaseId: null }, true) },
+      ...(onLinux() ? [] : [{ id: "a-screen", label: t("ss.start"), kind: t("cmd.action"), icon: "monitor", run: () => api.effect({ ...s.effect, screenSync: true, chaseId: null }, true) }]),
       { id: "a-tap", label: "TAP", kind: t("cmd.action"), icon: "music", run: () => api.tap() },
     );
     for (const c of [...boot.palette.fan, ...boot.palette.specials])
@@ -45,7 +45,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         run: () => api.effect({ ...s.effect, effectIndex: e.index, chaseId: null, screenSync: false }, true) });
     for (const c of s.chases ?? [])
       out.push({ id: "ch" + c.id, label: c.name, kind: t("cmd.chase"), icon: "sparkles", run: () => api.effect({ ...s.effect, chaseId: c.id, screenSync: false }, true) });
-    for (const p of pages)
+    for (const p of pages.filter((x) => !(x.id === "screen" && onLinux())))
       out.push({ id: "p" + p.id, label: t("nav." + p.id), kind: t("cmd.page"), icon: p.icon, run: () => goto(p.id) });
     return out;
   }, [full, boot, t]);

@@ -208,7 +208,7 @@ sealed class HomeAssistant : IDisposable
             foreach (string id in JsonSerializer.Deserialize<Names>(oldShape)!.Groups.Where(o => o?.Id != null && n.Groups.All(g => g.Id != o.Id)).Select(o => o.Id))
                 await Publish($"{D}/light/dmxlicht_{Environment.MachineName.ToLowerInvariant()}/group_{id}/config", "", true);
 
-        JsonObject scene = Base("select", "scene", "Scène");
+        JsonObject scene = Base("select", "scene", "Preset");
         scene["command_topic"] = P + "/scene/set";
         scene["state_topic"] = P + "/scene/state";
         scene["options"] = new JsonArray(n.Scenes.Prepend(NoScene).Distinct().Select(x => (JsonNode)x).ToArray());
@@ -378,7 +378,9 @@ sealed class HomeAssistant : IDisposable
             if (j.TryGetProperty("effect", out JsonElement e) && e.GetString() is string fx) { Run("effect " + EffectArg(fx) + g); return; }
             if (j.TryGetProperty("color", out JsonElement c))
             {
-                int r = c.GetProperty("r").GetInt32(), gg = c.GetProperty("g").GetInt32(), bb = c.GetProperty("b").GetInt32();
+                // 0..255: a negative value would print as eight hex digits ("FFFFFFFF") and not be a colour
+                static int Byte(JsonElement v) => Math.Clamp(v.GetInt32(), 0, 255);
+                int r = Byte(c.GetProperty("r")), gg = Byte(c.GetProperty("g")), bb = Byte(c.GetProperty("b"));
                 Run($"color #{r:X2}{gg:X2}{bb:X2}{g}");
                 return;
             }

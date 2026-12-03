@@ -72,8 +72,13 @@ public abstract class NetworkOutput : IDmxOutput
         udp = null;
     }
 
-    /// <summary>Re-opens the socket (after changing the target or network card).</summary>
-    public void Reconnect() { lock (lockObj) { udp?.Dispose(); udp = null; dirty = true; } }
+    volatile bool reopen;
+
+    /// <summary>
+    /// Re-opens the socket (after changing the target or network card). The send thread does it: closing the
+    /// socket from here, while that thread sends on it, counted as a send error and stopped the output for a second.
+    /// </summary>
+    public void Reconnect() { lock (lockObj) dirty = true; reopen = true; }
 
     public void SetFrame(byte[] channels, int count)
     {
@@ -92,6 +97,12 @@ public abstract class NetworkOutput : IDmxOutput
         {
             try
             {
+                if (reopen)
+                {
+                    reopen = false;
+                    udp?.Dispose();
+                    udp = null;
+                }
                 if (udp == null)
                 {
                     var client = BindAddress != null && IPAddress.TryParse(BindAddress, out IPAddress local)

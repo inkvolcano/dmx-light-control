@@ -46,7 +46,7 @@ export function CompanionCard() {
         <button className="btn primary" disabled={busy || !st?.sourceFound} onClick={install}>
           <Icon name="upload" /> {busy ? t("cm.installing") : st?.installedVersion ? (st.upToDate ? t("cm.reinstall") : t("cm.update")) : t("cm.install")}
         </button>
-        <button className="btn ghost" onClick={refresh}><Icon name="refresh" /></button>
+        <button className="btn ghost" onClick={refresh} title={t("cm.refresh")} aria-label={t("cm.refresh")}><Icon name="refresh" /></button>
       </div></>}
       {msg && <div className={"note" + (msg.ok ? "" : " warn")}><Icon name={msg.ok ? "info" : "warn"} />{msg.text}</div>}
       {st?.installedVersion && <p className="hint">{t("cm.noActions")}</p>}

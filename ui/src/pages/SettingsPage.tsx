@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type AppSettings } from "../api";
+import { api, sessionPin, type AppSettings } from "../api";
 import { Icon } from "../components/Icon";
 import { Help } from "../components/Help";
 import { OutputCard } from "../components/OutputCard";
@@ -19,19 +19,25 @@ function LockCard({ hasPin, locked }: { hasPin: boolean; locked: boolean }) {
   const [next, setNext] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const run = async (r: { newPin?: string; locked?: boolean }) => {
-    try { await api.lockSetup({ pin: current || (sessionStorage.getItem("pin") ?? undefined), ...r }); setMsg("✓"); setNext(""); }
+    try {
+      await api.lockSetup({ pin: current || (sessionPin() ?? undefined), ...r });
+      // remember the new PIN for this tab only once the app accepted it (before, a wrong current PIN still
+      // replaced the stored one, so every later setup call from this tab failed); a removed PIN is forgotten
+      if (r.newPin !== undefined) { try { if (r.newPin) sessionStorage.setItem("pin", r.newPin); else sessionStorage.removeItem("pin"); } catch { /* ignore */ } }
+      setMsg("✓"); setNext(""); setCurrent("");
+    }
     catch { setMsg(t("op.wrongPin")); }
   };
   return (
     <div className="card stack">
       <h2><Icon name="lock" /> {t("op.title")}</h2>
       <p className="hint">{t("op.hint")}</p>
-      {hasPin && !sessionStorage.getItem("pin") && (
+      {hasPin && !sessionPin() && (
         <label className="field">{t("op.currentPin")}<input className="input" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
       )}
       <div className="row" style={{ alignItems: "flex-end" }}>
         <label className="field">{hasPin ? t("op.newPin") : t("op.setPin")}<input className="input" type="password" inputMode="numeric" value={next} onChange={(e) => setNext(e.target.value)} /></label>
-        <button className="btn" disabled={!next} onClick={() => { run({ newPin: next }); try { sessionStorage.setItem("pin", next); } catch { /* ignore */ } }}>{t("fe.save")}</button>
+        <button className="btn" disabled={!next.trim()} onClick={() => run({ newPin: next.trim() })}>{t("fe.save")}</button>
         {hasPin && <button className="btn ghost danger" onClick={() => run({ newPin: "", locked: false })}>{t("op.removePin")}</button>}
       </div>
       <label className="check">
@@ -50,8 +56,10 @@ export function SettingsPage() {
   const s = full!.settings;
 
   const save = async (change: Partial<AppSettings>) => {
-    const r = await updateSettings(change);
-    if (r?.note === "restart") setNote(t("settings.restart"));
+    try {
+      const r = await updateSettings(change);
+      if (r?.note === "restart") setNote(t("settings.restart"));
+    } catch (e) { setNote(String(e)); }   // e.g. locked with a PIN: say so instead of silently keeping the old value
   };
 
   return (
@@ -115,10 +123,10 @@ export function SettingsPage() {
           <h2>{t("patch.library")}</h2>
           <p className="hint">{t("settings.libraryHint")}</p>
           <div className="row">
-            <button className="btn" onClick={async () => { await api.reloadLibrary(); await reloadBootstrap(); }}>
+            <button className="btn" onClick={() => api.reloadLibrary().then(reloadBootstrap).catch((e) => setNote(String(e)))}>
               <Icon name="refresh" /> {t("settings.reloadLibrary")}
             </button>
-            <span className="muted">{boot!.library.length} types</span>
+            <span className="muted">{t("settings.typesCount", { n: boot!.library.length })}</span>
           </div>
         </div>
 

@@ -75,6 +75,7 @@ public sealed class TimelinePlayer
             Seek(fromMs ?? t.StartMs);
         }
         else if (fromMs is double f) Seek(f);
+        else if (stopRequested) Seek(t.StartMs);   // stopped, but not ticked yet: still from the start point
         else
         {
             // at (or just before) the end: start again; a song stops a little before its nominal length
@@ -202,6 +203,10 @@ public sealed class TimelinePlayer
         wasPlaying = clock.Playing;
         lastPosition = pos;
         bool changed = false;
+        List<string> patch = show.Patch.Select(p => p.Id).ToList();
+        // a row of a lamp that was deleted (the row stays in the timeline) does nothing: it would bring the lamp's
+        // look back into the show and add it to held lamps and effects
+        bool Patched(TimelineTrack k) => k.Target != null && patch.Contains(k.Target);
 
         // scene for all lamps: the last scene clip that has started (on any such row)
         TimelineClip sceneClip = t.Tracks.Where(k => k.ScenesForAll).SelectMany(k => k.Clips)
@@ -218,13 +223,11 @@ public sealed class TimelinePlayer
                 if (pos - sceneClip.StartMs > Math.Max(fade, 200)) fade = 0;
                 if (fade > 0) startFade(fade);
                 // a scene saved for some lamps only changes those
-                List<string> lamps = SceneOps.LampsOf(sc, show.Patch.Select(p => p.Id).ToList());
+                List<string> lamps = SceneOps.LampsOf(sc, patch);
                 if (lamps != null) Selection.ApplyScene(sc, show.State, lamps);
                 else
                 {
-                    List<EffectLayer> mine = show.State.Layers.Where(l => l.Source == Source).ToList();
-                    SceneOps.Apply(sc.State, show.State, show.Patch.Select(p => p.Id));
-                    show.State.Layers.AddRange(mine);
+                    SceneOps.Apply(sc.State, show.State, patch);   // keeps the timeline's own effect layers
                     show.State.ActiveScene = sc.Id;
                 }
                 changed = true;
@@ -232,7 +235,7 @@ public sealed class TimelinePlayer
         }
 
         // a lamp row's scene: the lamp takes its part of the scene (when it started after the scene for all lamps)
-        foreach (TimelineTrack lamp in t.Tracks.Where(k => k.IsLamp && k.Target != null))
+        foreach (TimelineTrack lamp in t.Tracks.Where(k => k.IsLamp && Patched(k)))
         {
             TimelineClip c = lamp.Clips.Where(x => x.Kind == ClipKind.Scene && x.StartMs <= pos).OrderBy(x => x.StartMs).LastOrDefault();
             if (c == null || (sceneClip != null && c.StartMs < sceneClip.StartMs)) continue;
@@ -249,7 +252,8 @@ public sealed class TimelinePlayer
 
         // effects (and colours): one layer per running effect clip. All lamps first, then groups, then single
         // lamps on top; within a row the clip that started last is on top.
-        var active = t.Tracks.OrderBy(k => k.IsLamp ? 2 : k.Kind == TimelineTrack.Effects && (k.Target ?? "*") != "*" ? 1 : 0)
+        var active = t.Tracks.Where(k => !k.IsLamp || Patched(k))
+            .OrderBy(k => k.IsLamp ? 2 : k.Kind == TimelineTrack.Effects && (k.Target ?? "*") != "*" ? 1 : 0)
             .SelectMany(k => k.Clips.Where(c => c.Kind == ClipKind.Effect && c.Effect != null && c.StartMs <= pos && pos < c.EndMs)
                 .OrderBy(c => c.StartMs).Select(c => (track: k, clip: c)))
             .ToList();

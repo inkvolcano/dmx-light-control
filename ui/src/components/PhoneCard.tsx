@@ -4,7 +4,7 @@ import { useT } from "../i18n";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { QrCode } from "./QrCode";
-import { onLinux } from "../store";
+import { currentSettings, onLinux } from "../store";
 
 interface PhoneInfo {
   allowNetwork: boolean; port: number; hostname: string; firewall: boolean; fixedName: string; fixedNameStatus: string;
@@ -61,11 +61,12 @@ export function PhoneCard({ settings, save }: { settings: AppSettings; save: (c:
         <h2 style={{ flex: 1 }}><Icon name="link" /> {t("phone.title")}</h2>
         <Help k="phone.help" />
       </div>
-      <label className="check">
+      {/* on a Pi the network is how everyone reaches the app: it is always on, so no switch to cut yourself off */}
+      {!onLinux() && <label className="check">
         <input type="checkbox" checked={settings.allowNetwork} onChange={(e) => save({ allowNetwork: e.target.checked })} />
         <span className="box" /> <b>{t("phone.enable")}</b>
-      </label>
-      {!settings.allowNetwork && <p className="hint">{t("phone.offHint")}</p>}
+      </label>}
+      {!settings.allowNetwork && !onLinux() && <p className="hint">{t("phone.offHint")}</p>}
 
       {settings.allowNetwork && info && (
         <>
@@ -127,7 +128,7 @@ export function PhoneCard({ settings, save }: { settings: AppSettings; save: (c:
               <div className="row">
                 <span className="muted">{t("phone.code")}</span>
                 <b className="pair-code">{code ?? "······"}</b>
-                <button className="btn sm ghost" onClick={() => api.newPairCode().then((r) => setCode(r.code))}>{t("phone.newCode")}</button>
+                <button className="btn sm ghost" onClick={() => api.newPairCode().then((r) => setCode(r.code)).catch(() => {})}>{t("phone.newCode")}</button>
               </div>
             )}
             {!pairing && <div className="note warn"><Icon name="warn" />{t("phone.noPairingWarn")}</div>}
@@ -138,7 +139,7 @@ export function PhoneCard({ settings, save }: { settings: AppSettings; save: (c:
                   <div key={d.id} className="row device-row">
                     <span className="grow">{d.name}</span>
                     <span className="muted small">{t("phone.lastSeen", { when: new Date(d.lastSeen).toLocaleString() })}</span>
-                    <button className="btn sm ghost danger" onClick={() => api.removeDevice(d.id)}>{t("phone.remove")}</button>
+                    <button className="btn sm ghost danger" onClick={() => api.removeDevice(d.id).catch(() => {})}>{t("phone.remove")}</button>
                   </div>
                 ))}
               </div>
@@ -173,7 +174,8 @@ export function EasyCard({ settings, save, openEasy }: { settings: AppSettings; 
       <p className="hint">{t("easy.settingsHint")}</p>
       {keys.map((k) => (
         <label key={k} className="check">
-          <input type="checkbox" checked={e[k]} onChange={(ev) => save({ easy: { ...e, [k]: ev.target.checked } })} />
+          {/* merge into the newest local copy: ticking two boxes quickly undid the first one */}
+          <input type="checkbox" checked={e[k]} onChange={(ev) => save({ easy: { ...e, ...currentSettings().easy, [k]: ev.target.checked } })} />
           <span className="box" /> {t("easy.show." + k)}
         </label>
       ))}

@@ -27,7 +27,6 @@ DATA=/var/lib/dmx-light-control
 SERVICE=dmx-light-control
 UNIT=/etc/systemd/system/$SERVICE.service
 JOB=dmx-light-control-update
-USER_NAME=dmxlicht
 WORKROOT=/var/tmp
 
 fail() { echo "$*" >&2; exit 1; }
@@ -35,14 +34,14 @@ fail() { echo "$*" >&2; exit 1; }
 valid_version() { [[ "$1" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}$ ]]; }
 
 # "ok 2.1.44" or "failed 2.1.44: reason", for the app to show after its restart. The data folder belongs to
-# dmxlicht: write a fresh file (mktemp never follows a link) and rename it into place.
+# dmxlicht, so root never writes or chowns a file in it by name (dmxlicht could swap that name for a link to any
+# file between two commands): the file is made in the parent folder, which only root can write to (same file
+# system), and renamed into place, which replaces whatever has that name without following it. Root-owned and
+# world-readable is enough: the app only reads it and then deletes it (it may: the folder is its own).
 write_result() {
   local tmp
-  tmp="$(mktemp "$DATA/.update-result.XXXXXX")" || return 0
-  printf '%s\n' "$1" > "$tmp"
-  chown "$USER_NAME:$USER_NAME" "$tmp" 2>/dev/null || true
-  chmod 640 "$tmp"
-  mv -f -T "$tmp" "$DATA/update-result.txt" 2>/dev/null || rm -f "$tmp"
+  tmp="$(mktemp "$(dirname "$DATA")/.dmx-light-control-result.XXXXXX")" || return 0
+  printf '%s\n' "$1" > "$tmp" && chmod 644 "$tmp" && mv -f -T "$tmp" "$DATA/update-result.txt" 2>/dev/null || rm -f "$tmp"
 }
 
 # ---------- step 1: check and unpack, then start step 2 ----------

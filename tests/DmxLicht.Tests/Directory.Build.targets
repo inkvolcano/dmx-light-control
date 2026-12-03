@@ -1,0 +1,7 @@
+<Project>
+  <!-- App code without UI or ASP.NET dependencies that the tests check directly (the tests do not reference the
+       app project itself, which is a Windows exe with WebView2). -->
+  <ItemGroup>
+    <Compile Include="..\..\src\DmxLicht.App\RequestGuard.cs" Link="App\RequestGuard.cs" />
+  </ItemGroup>
+</Project>

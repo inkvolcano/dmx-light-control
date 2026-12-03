@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, throttle } from "../api";
 import { useT } from "../i18n";
 import { useLive, useShow } from "../store";
@@ -21,8 +21,8 @@ function DragValue({ label, title, value, range, toPos, fromPos, show, onChange 
   return (
     <div className="master drag-value" title={title}>
       <label>{label}</label>
-      <input type="range" min={range[0]} max={range[1]} value={toPos(v)}
-        onPointerDown={() => setDragging(true)} onPointerUp={() => setDragging(false)} onBlur={() => setDragging(false)}
+      <input type="range" min={range[0]} max={range[1]} value={toPos(v)} aria-label={label}
+        onPointerDown={() => setDragging(true)} onPointerUp={() => setDragging(false)} onPointerCancel={() => setDragging(false)} onBlur={() => setDragging(false)}
         onChange={(e) => { const n = fromPos(+e.target.value); setV(n); onChange(n); }} />
       <span className="val">{show(v)}</span>
     </div>
@@ -37,7 +37,7 @@ function StrobeSpeed({ value, onChange, title }: { value: number; onChange: (v: 
   return (
     <input className="strobe-speed" type="range" min={1} max={100} value={v} title={title + ": " + v} aria-label={title}
       style={{ ["--fill" as string]: v + "%" }}
-      onPointerDown={() => setDragging(true)} onPointerUp={() => setDragging(false)} onBlur={() => setDragging(false)}
+      onPointerDown={() => setDragging(true)} onPointerUp={() => setDragging(false)} onPointerCancel={() => setDragging(false)} onBlur={() => setDragging(false)}
       onChange={(e) => { const n = +e.target.value; setV(n); onChange(n); }} />
   );
 }
@@ -59,7 +59,16 @@ export function TopBar({ rail }: { rail: boolean }) {
     const h = setInterval(load, 30 * 60 * 1000);
     return () => { alive = false; clearTimeout(first); clearInterval(h); };
   }, []);
-  const strobe = (on: boolean) => { setStrobing(on); api.strobe({ active: on }); };
+  // held: what was last sent, so the several ways a hold can end (up, cancel, lost capture, window blur)
+  // send one "off" and not four
+  const held = useRef(false);
+  const strobe = (on: boolean) => { if (held.current === on) return; held.current = on; setStrobing(on); api.strobe({ active: on }); };
+  // the window losing focus mid-hold (Alt+Tab, a call on a phone) may never send pointerup: the strobe stayed on
+  useEffect(() => {
+    const off = () => { if (held.current) { held.current = false; setStrobing(false); api.strobe({ active: false }); } };
+    window.addEventListener("blur", off);
+    return () => window.removeEventListener("blur", off);
+  }, []);
 
   // Ctrl+Z / Ctrl+Y (not while typing in a field)
   useEffect(() => {
@@ -104,8 +113,11 @@ export function TopBar({ rail }: { rail: boolean }) {
       <div className="top-sliders">
         <div className="master">
           <label>{t("top.master")}</label>
-          <input type="range" min={0} max={100} value={bright}
+          {/* also released on cancel/blur: a touch the browser took over sends no pointerup, and a "dragging"
+              that never ends stopped the slider from following changes made elsewhere */}
+          <input type="range" min={0} max={100} value={bright} aria-label={t("top.master")}
             onPointerDown={() => setDragging(true)} onPointerUp={() => setDragging(false)}
+            onPointerCancel={() => setDragging(false)} onBlur={() => setDragging(false)}
             onChange={(e) => { const v = +e.target.value; setBright(v); send(v); }} />
           <span className="val">{bright}%</span>
         </div>
@@ -116,7 +128,7 @@ export function TopBar({ rail }: { rail: boolean }) {
       <div className={"strobe-box" + (strobing ? " active" : "")}>
         <button className={"btn strobe" + (strobing ? " active" : "")} title={t("top.strobeHint")}
           onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); strobe(true); }}
-          onPointerUp={() => strobe(false)} onPointerCancel={() => strobe(false)}
+          onPointerUp={() => strobe(false)} onPointerCancel={() => strobe(false)} onLostPointerCapture={() => strobe(false)}
           onContextMenu={(e) => e.preventDefault()}>
           <Icon name="bolt" /> {t("top.strobe")}
         </button>
@@ -124,8 +136,8 @@ export function TopBar({ rail }: { rail: boolean }) {
       </div>
       <div className="grow" />
       <NowButton />
-      <button className="btn ghost icon-btn" title={t("top.undo")} disabled={!full.undo} onClick={() => api.undo()}><Icon name="undo" /></button>
-      <button className="btn ghost icon-btn" title={t("top.redo")} disabled={!full.redo} onClick={() => api.redo()}><Icon name="redo" /></button>
+      <button className="btn ghost icon-btn" title={t("top.undo")} aria-label={t("top.undo")} disabled={!full.undo} onClick={() => api.undo()}><Icon name="undo" /></button>
+      <button className="btn ghost icon-btn" title={t("top.redo")} aria-label={t("top.redo")} disabled={!full.redo} onClick={() => api.redo()}><Icon name="redo" /></button>
       {!rail && (s.music.syncEffects || s.music.modulation !== "none" || s.music.enabled) && (
         <span className="chip bpm-chip" title="TAP" onClick={() => api.tap()}>
           <span className="dot" style={{ opacity: 1 - (music.beat - Math.floor(music.beat)) * 0.85 }} />

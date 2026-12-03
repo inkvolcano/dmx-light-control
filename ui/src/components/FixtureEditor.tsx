@@ -35,10 +35,12 @@ export function FixtureEditor({ initial, onClose }: { initial: FixtureType; onCl
 
   const save = async () => {
     setError(null);
-    const res = await fetch("api/library/save", { method: "POST", headers: api.headers(), body: JSON.stringify({ ...ft, modes: ft.modes.map((m) => ({ ...m, footprint: Math.max(m.footprint, m.channels.length) })) }) });
-    if (!res.ok) { setError(await res.text()); return; }
-    await reloadBootstrap();
-    onClose();
+    try {
+      const res = await fetch("api/library/save", { method: "POST", headers: api.headers(), body: JSON.stringify({ ...ft, modes: ft.modes.map((m) => ({ ...m, footprint: Math.max(m.footprint, m.channels.length) })) }) });
+      if (!res.ok) { setError(await res.text()); return; }
+      await reloadBootstrap();
+      onClose();
+    } catch (e) { setError(String(e)); }   // app not reachable: keep the editor open with the reason
   };
 
   return (
@@ -46,7 +48,7 @@ export function FixtureEditor({ initial, onClose }: { initial: FixtureType; onCl
       <div className="box editor" onClick={(e) => e.stopPropagation()}>
         <div className="row">
           <h2 style={{ flex: 1 }}>{t("fe.title")}</h2>
-          <button className="btn ghost icon-btn" onClick={onClose}>×</button>
+          <button className="btn ghost icon-btn" onClick={onClose} title={t("toast.close")} aria-label={t("toast.close")}>×</button>
         </div>
         <div className="row">
           <label className="field">{t("fe.manufacturer")}<input className="input" value={ft.manufacturer} onChange={(e) => setFt({ ...ft, manufacturer: e.target.value })} /></label>
@@ -69,7 +71,7 @@ export function FixtureEditor({ initial, onClose }: { initial: FixtureType; onCl
             <div className="row">
               <label className="field">{t("fe.modeName")}<input className="input" value={mode.name} onChange={(e) => setMode({ ...mode, name: e.target.value })} /></label>
               <label className="field">{t("fe.display")}<input className="input" style={{ width: 90 }} value={mode.displayCode ?? ""} onChange={(e) => setMode({ ...mode, displayCode: e.target.value })} /></label>
-              <label className="field">{t("fe.footprint")}<input className="input num" type="number" min={mode.channels.length || 1} max={512} value={mode.footprint} onChange={(e) => setMode({ ...mode, footprint: Math.max(+e.target.value, mode.channels.length) })} /></label>
+              <label className="field">{t("fe.footprint")}<input className="input num" type="number" min={mode.channels.length || 1} max={512} value={mode.footprint} onChange={(e) => setMode({ ...mode, footprint: Math.min(512, Math.max(Math.round(+e.target.value) || 0, mode.channels.length, 1)) })} /></label>
             </div>
             <div className="fe-table">
               <div className="fe-row fe-head"><span>#</span><span>{t("fe.kind")}</span><span>{t("fe.segment")}</span><span>{t("fe.label")}</span><span>{t("fe.value")}</span><span /></div>
@@ -92,9 +94,9 @@ export function FixtureEditor({ initial, onClose }: { initial: FixtureType; onCl
                     <input className="input num" type="number" min={0} max={255} value={c.default} title={t("fe.fixedHint")} onChange={(e) => setCh(i, { default: +e.target.value })} />
                   ) : <span />}
                   <span className="row" style={{ gap: 2, flexWrap: "nowrap" }}>
-                    <button className="btn sm ghost icon-btn" onClick={() => move(i, -1)}>↑</button>
-                    <button className="btn sm ghost icon-btn" onClick={() => move(i, 1)}>↓</button>
-                    <button className="btn sm ghost danger icon-btn" onClick={() => remove(i)}><Icon name="trash" /></button>
+                    <button className="btn sm ghost icon-btn" onClick={() => move(i, -1)} disabled={i === 0} title={t("fe.moveUp")} aria-label={t("fe.moveUp")}>↑</button>
+                    <button className="btn sm ghost icon-btn" onClick={() => move(i, 1)} disabled={i === mode.channels.length - 1} title={t("fe.moveDown")} aria-label={t("fe.moveDown")}>↓</button>
+                    <button className="btn sm ghost danger icon-btn" onClick={() => remove(i)} title={t("scenes.delete")} aria-label={t("scenes.delete")}><Icon name="trash" /></button>
                   </span>
                 </div>
               ))}

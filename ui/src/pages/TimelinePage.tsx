@@ -90,31 +90,55 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
   const saveSeq = useRef(0);
   const lanesRef = useRef<HTMLDivElement>(null);
 
+  // timelines removed here: the server's list can still hold them for a moment, they must not be picked again
+  const removed = useRef(new Set<string>());
+
   // follow the server copy unless we have unsaved edits
   useEffect(() => {
-    if (!currentId && server[0]) setCurrentId(server[0].id);
-    const s = server.find((x) => x.id === currentId) ?? null;
+    const list = server.filter((x) => !removed.current.has(x.id));
+    if (!currentId && list[0]) setCurrentId(list[0].id);
+    const s = list.find((x) => x.id === currentId) ?? null;
     if (!pending.current) setTl(s ? normalize(structuredClone(s)) : null);
   }, [server, currentId]);
 
   useEffect(() => {
     setPeaks(null);
     if (!tl?.audioFile) return;
-    fetch("api/audio/peaks?file=" + encodeURIComponent(tl.audioFile)).then((r) => r.json()).then((d) => setPeaks(d.peaks)).catch(() => {});
+    // a slow answer for the previous song (switching timelines) must not paint over this one
+    let alive = true;
+    fetch("api/audio/peaks?file=" + encodeURIComponent(tl.audioFile)).then((r) => r.json()).then((d) => alive && setPeaks(d.peaks)).catch(() => {});
+    return () => { alive = false; };
   }, [tl?.audioFile]);
+  // the newest timeline for code that resumes later (an upload): its own `tl` is from before the wait
+  const tlRef = useRef(tl);
+  tlRef.current = tl;
 
+  const queued = useRef<Timeline | null>(null);   // the edit waiting for the save timer
   const save = (next: Timeline, now = false) => {
     setTl(next);
     pending.current = true;
+    queued.current = next;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     const seq = ++saveSeq.current;
     saveTimer.current = setTimeout(async () => {
       saveTimer.current = null;
+      queued.current = null;
       try { await api.saveTimeline(next); }
       catch { /* e.g. locked: follow the server again */ }
       // only the newest edit releases "pending": an older save finishing must not drop newer edits
       finally { if (seq === saveSeq.current) pending.current = false; }
     }, now ? 0 : 350);
+  };
+  /**
+   * Ends the wait for a save before leaving this timeline: switching sends the waiting edit now (else the first
+   * edit on the next timeline cancels its timer and it is lost), removing drops it (else it brings the timeline back).
+   */
+  const settle = (send: boolean) => {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    if (send && queued.current) api.saveTimeline(queued.current).catch(() => {});
+    queued.current = null;
+    saveSeq.current++;
+    pending.current = false;
   };
 
   const create = async () => {
@@ -122,8 +146,10 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
       id: uid(), name: t("tl.new", { n: server.length + 1 }), lengthMs: 60000, bpm: 120, snap: true, loop: false, audioFile: null,
       tracks: [{ id: uid(), name: "", kind: "all", target: "*", clips: [] }],
     };
+    settle(true);
     await api.saveTimeline(n);
     setCurrentId(n.id);
+    setSelected(null);
   };
 
   const scenes = full!.scenes;
@@ -143,7 +169,10 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
     if (!tl) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey) return;
+      // not while typing, nor on a focused button or link (Enter/Space must press that, not GO/play: on Bediening
+      // the timeline shares the page with every other button), nor under a dialog; holding a key repeats nothing
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || el?.isContentEditable
+        || el?.closest?.("input, select, textarea, button, a, [role=button]") || document.querySelector(".offline, .cmd-backdrop")) return;
       if (e.code === "Space") { e.preventDefault(); if (isMine && live.playing) api.pauseTimeline(); else api.playTimeline(tl.id); }
       else if (e.key === "Enter") { e.preventDefault(); api.goTimeline(tl.id); }
       else if (e.key === "Home") { e.preventDefault(); api.stopTimeline(); }
@@ -286,9 +315,16 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
       }
       setDrag(null);
     };
+    // a cancelled pointer (on touch: the browser starts scrolling the page) sends no pointerup: without this the
+    // drag stayed on, the "+ colour" label kept following, and the next tap on a row dropped a clip there
+    const cancel = () => setDrag(null);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
-    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointercancel", cancel);
+    return () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
   });
 
   // a drag started in the tools (they live outside this component)
@@ -315,7 +351,11 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
     setUploading(file.name);
     try {
       const r = await api.uploadAudio(file);
-      save({ ...tl, audioFile: r.file, lengthMs: Math.max(tl.lengthMs, Math.ceil(r.lengthMs / 1000) * 1000) }, true);
+      // onto the timeline as it is now: edits made during the upload stay, and after switching to another
+      // timeline the song does not land there (nor bring the old copy back)
+      const cur = tlRef.current;
+      if (cur && cur.id === tl.id)
+        save({ ...cur, audioFile: r.file, lengthMs: Math.max(cur.lengthMs, Math.ceil(r.lengthMs / 1000) * 1000) }, true);
     } catch (e) { alert(String(e)); }
     setUploading(null);
   };
@@ -324,23 +364,33 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
     <div className="tl-page">
       <div className="page-head">
         {!embedded && <h1>{t("nav.timeline")}</h1>}
-        <select className="input" value={tl.id} onChange={(e) => { pending.current = false; setCurrentId(e.target.value); setSelected(null); }}>
+        <select className="input" value={tl.id} aria-label={t("nav.timeline")} onChange={(e) => { settle(true); setCurrentId(e.target.value); setSelected(null); }}>
           {server.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
-        <input className="input" style={{ width: 160 }} value={tl.name} onChange={(e) => save({ ...tl, name: e.target.value })} />
+        <input className="input" style={{ width: 160 }} value={tl.name} aria-label={t("scenes.name")} onChange={(e) => save({ ...tl, name: e.target.value })} />
         <button className="btn sm" onClick={create}><Icon name="plus" /> {t("tl.create")}</button>
-        <button className="btn sm ghost danger icon-btn" title={t("scenes.delete")} onClick={() => { if (confirm(t("tl.confirmDelete", { name: tl.name }))) { api.removeTimeline(tl.id); setCurrentId(null); toast(t("toast.timelineRemoved", { name: tl.name })); } }}><Icon name="trash" /></button>
+        <button className="btn sm ghost danger icon-btn" title={t("scenes.delete")} aria-label={t("scenes.delete")} onClick={() => {
+          if (!confirm(t("tl.confirmDelete", { name: tl.name }))) return;
+          settle(false);
+          removed.current.add(tl.id);
+          api.removeTimeline(tl.id);
+          // straight to another timeline: with null the follow effect picked server[0] again, which (until the
+          // server's update arrives) can be this removed one, and then the editor showed "no timeline yet"
+          setCurrentId(server.find((x) => !removed.current.has(x.id))?.id ?? null);
+          setSelected(null);
+          toast(t("toast.timelineRemoved", { name: tl.name }));
+        }}><Icon name="trash" /></button>
       </div>
 
       <div className="tl-transport card">
-        <button className="btn lg icon-btn" style={{ width: 44 }} title={t("tl.prev") + " (←)"} onClick={() => api.prevTimeline(tl.id)}>|◀</button>
+        <button className="btn lg icon-btn" style={{ width: 44 }} title={t("tl.prev") + " (←)"} aria-label={t("tl.prev")} onClick={() => api.prevTimeline(tl.id)}>|◀</button>
         {waiting
           ? <button className="btn lg go-btn" onClick={() => api.goTimeline(tl.id)}><Icon name="play" /> GO{live.waiting ? ` · ${live.waiting}` : ""}</button>
           : isMine && live.playing
             ? <button className="btn lg" onClick={() => api.pauseTimeline()}><Icon name="pause" /> {t("tl.pause")}</button>
             : <button className="btn lg primary" onClick={() => api.playTimeline(tl.id)}><Icon name="play" /> {t("tl.play")}</button>}
         <button className="btn lg" onClick={() => api.stopTimeline()} disabled={!isMine} title="Home"><Icon name="stop" /> {t("tl.stop")}</button>
-        <button className="btn lg icon-btn" style={{ width: 44 }} title={t("tl.next") + " (→)"} onClick={() => api.nextTimeline(tl.id)}>▶|</button>
+        <button className="btn lg icon-btn" style={{ width: 44 }} title={t("tl.next") + " (→)"} aria-label={t("tl.next")} onClick={() => api.nextTimeline(tl.id)}>▶|</button>
         <span className="tl-time mono">{fmt(playhead)} <span className="muted">/ {fmt(tl.lengthMs)}</span></span>
         <label className="check"><input type="checkbox" checked={tl.loop} onChange={(e) => save({ ...tl, loop: e.target.checked })} /><span className="box" /> {t("tl.loop")}</label>
         <label className="row" style={{ gap: 6 }}><span className="muted">BPM</span>
@@ -352,13 +402,14 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
           <span className="muted">s</span>
         </label>
         <div style={{ flex: 1 }} />
-        {onLinux() ? <span className="hint" title={t("linux.noSongs")}><Icon name="music" /> {tl.audioFile ? tl.audioFile + " · " : ""}{t("linux.noSongsShort")}</span> : (
+        {/* a Pi plays no songs: no music button there */}
+        {onLinux() ? null : (
         <label className="btn sm" title={t("tl.audioHint")}>
           <Icon name="music" /> {uploading ? t("tl.uploading") : tl.audioFile ? tl.audioFile : t("tl.addAudio")}
           <input type="file" accept=".mp3,.wav,.m4a,.aac,.wma,.flac,audio/*" style={{ display: "none" }}
             onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
         </label>)}
-        {tl.audioFile && <button className="btn sm ghost icon-btn" title={t("tl.removeAudio")} onClick={() => save({ ...tl, audioFile: null }, true)}>×</button>}
+        {tl.audioFile && <button className="btn sm ghost icon-btn" title={t("tl.removeAudio")} aria-label={t("tl.removeAudio")} onClick={() => save({ ...tl, audioFile: null }, true)}>×</button>}
         <div className="tl-points">
           <button className="btn sm" title={t("tl.setStartHint")} onClick={() => save({ ...tl, startMs: Math.min(snap(playhead), (tl.endMs ?? tl.lengthMs) - beatMs / 2) })}><span className="flag start" /> {t("tl.setStart")}</button>
           <button className="btn sm" title={t("tl.setEndHint")} onClick={() => save({ ...tl, endMs: Math.max(snap(playhead), (tl.startMs ?? 0) + beatMs / 2) })}><span className="flag end" /> {t("tl.setEnd")}</button>
@@ -375,7 +426,9 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
         <div className="tl-main card">
           <div className="tl-lanes" ref={lanesRef}>
             <div style={{ width: width + 160, position: "relative" }}>
-              <div className="tl-ruler" onPointerDown={(e) => { api.seekTimeline(Math.max(0, laneX(e.clientX) / pxPerMs)); setDrag({ kind: "seek" }); }}>
+              {/* seeking moves the loaded player: only when that is this timeline (else it jumped in another
+                  timeline that was playing, e.g. during a show) */}
+              <div className="tl-ruler" onPointerDown={(e) => { if (!isMine) return; api.seekTimeline(Math.max(0, laneX(e.clientX) / pxPerMs)); setDrag({ kind: "seek" }); }}>
                 <div className="tl-head sticky">{t("tl.time")}</div>
                 <div className="tl-ruler-lane" style={{ width, ["--beat" as string]: beatPx + "px" }}>
                   <span className="tl-flag start" style={{ left: (tl.startMs ?? 0) * pxPerMs }} title={t("tl.setStart")}
@@ -453,7 +506,8 @@ function Waveform({ peaks, width }: { peaks: number[] | null; width: number }) {
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const w = Math.max(1, Math.round(width)), h = 48;
+    // a canvas wider than ~32k px stays blank (a long song zoomed in): draw at most 8k and let CSS stretch it
+    const w = Math.max(1, Math.min(8192, Math.round(width))), h = 48;
     c.width = w; c.height = h;
     const g = c.getContext("2d")!;
     g.clearRect(0, 0, w, h);
@@ -483,7 +537,7 @@ function TrackRow({ row, width, beatPx, pxPerMs, scenes, effects, selected, drop
       <div className="tl-head sticky" title={row.name}>
         {row.kind === "all" ? <Icon name="grid" size={14} /> : row.kind === "lamp" ? <Icon name="bulb" size={14} /> : <Icon name="users" size={14} />}
         <span className="tl-row-name ellipsis">{row.name}</span>
-        {onRemoveTrack && <button className="tl-del" title={t("scenes.delete")} onClick={onRemoveTrack}>×</button>}
+        {onRemoveTrack && <button className="tl-del" title={t("scenes.delete")} aria-label={t("scenes.delete")} onClick={onRemoveTrack}>×</button>}
       </div>
       <div className="tl-lane" data-track={row.key} style={{ width, ["--beat" as string]: beatPx + "px" }}
         onPointerDown={() => onSelect(null)}>

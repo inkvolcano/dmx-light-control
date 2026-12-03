@@ -62,6 +62,17 @@ public class UndoAndShowTests
     }
 
     [Fact]
+    public void OpeningAShowRightAfterAChangeIsItsOwnUndoStep()
+    {
+        using LightEngine e = Engine();
+        e.Change(s => s.State.BrightnessPercent = 40);
+        e.Replace(new ShowContent { Name = "Kerst" });     // within the 0.8 s that merges quick changes
+        Assert.True(e.Undo());
+        Assert.Null(e.Show.Name);
+        Assert.Equal(40, e.Show.State.BrightnessPercent);   // back to just before opening, the change kept
+    }
+
+    [Fact]
     public void BackupZipRoundTrip()
     {
         var show = new ShowFile { Name = "Test", Scenes = { new Scene { Name = "Blauw" } } };

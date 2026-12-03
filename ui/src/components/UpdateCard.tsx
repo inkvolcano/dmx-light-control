@@ -30,8 +30,14 @@ export function UpdateCard({ settings, save }: { settings: AppSettings; save: (c
     return () => { alive = false; clearInterval(h); };
   }, [info?.state]);
 
-  const check = async () => { setBusy(true); try { setInfo(await api.checkUpdate()); } finally { setBusy(false); } };
-  const install = async () => { if (confirm(t("upd.confirm", { v: info?.latest ?? "" }))) setInfo(await api.installUpdate()); };
+  // a failed request (offline, locked with a PIN) is shown instead of being an unhandled rejection
+  const [err, setErr] = useState<string | null>(null);
+  const check = async () => { setBusy(true); setErr(null); try { setInfo(await api.checkUpdate()); } catch (e) { setErr(String(e)); } finally { setBusy(false); } };
+  const install = async () => {
+    if (!confirm(t("upd.confirm", { v: info?.latest ?? "" }))) return;
+    setErr(null);
+    try { setInfo(await api.installUpdate()); } catch (e) { setErr(String(e)); }
+  };
 
   return (
     <div className="card stack">
@@ -54,7 +60,7 @@ export function UpdateCard({ settings, save }: { settings: AppSettings; save: (c
           </div>
         </div>
       ) : info?.latest ? <p className="hint">{t("upd.upToDate")}</p> : null}
-      {info?.error && <div className="note warn"><Icon name="warn" /><span>{info.error}</span></div>}
+      {(err ?? info?.error) && <div className="note warn"><Icon name="warn" /><span>{err ?? info?.error}</span></div>}
       <div className="row">
         <button className="btn sm" disabled={busy || info?.state === "checking"} onClick={check}>{t("upd.check")}</button>
         {info?.lastCheck && <span className="hint">{t("upd.lastCheck", { when: new Date(info.lastCheck).toLocaleString() })}</span>}

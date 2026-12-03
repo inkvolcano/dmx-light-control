@@ -5,6 +5,7 @@ import { GroupsBar } from "../components/GroupsBar";
 import { LiveTools } from "../components/LiveTools";
 import { TimelineEditor, startTimelineDrag } from "./TimelinePage";
 import { Icon } from "../components/Icon";
+import { StageImageLayer, StageImageTools, pickStageImage } from "../components/StageImage";
 import { useT } from "../i18n";
 import { useLive, useShow } from "../store";
 
@@ -53,20 +54,27 @@ export function LivePage({ selected, setSelected, goPatch }: Props) {
   if (wizard || full.patch.length === 0)
     return <FirstRun goPatch={goPatch} onDone={() => setWizard(false)} />;
 
+  // only lamps that are still in the patch count: a removed lamp left in the choice would make "3 chosen" of
+  // 2 lamps, and break "every lamp chosen = all lamps" in the tools
+  const inPatch = new Set(full.patch.map((p) => p.id));
+  const chosen = selected.length && selected.some((id) => !inPatch.has(id)) ? selected.filter((id) => inPatch.has(id)) : selected;
 
   return (
     <div className="live">
       <div>
-        <GroupsBar selected={selected} setSelected={setSelected} />
+        <GroupsBar selected={chosen} setSelected={setSelected} />
         {/* the stage's own buttons sit in the stage, top right; what is chosen top left; the hint at the bottom */}
-        <Stage full={full} selected={selected} setSelected={setSelected}
-          info={<span className={"chip" + (selected.length ? " ok" : "")}>{selected.length ? t("live.selected", { n: selected.length }) : t("live.allLamps")}</span>}
-          tools={<>
-            <button className="btn sm ghost" title={t("live.resetLayout")} onClick={() => api.updateFixtures(full.patch.map((p) => ({ id: p.id, x: -1, y: -1 })))}>
+        <Stage full={full} selected={chosen} setSelected={setSelected}
+          info={<span className={"chip" + (chosen.length ? " ok" : "")}>{chosen.length ? t("live.selected", { n: chosen.length }) : t("live.allLamps")}</span>}
+          tools={(editImage) => <>
+            <button className="btn sm ghost" title={full.stageImage ? t("stageImg.edit") : t("stageImg.add")} aria-label={full.stageImage ? t("stageImg.edit") : t("stageImg.add")} onClick={editImage}>
+              <Icon name="image" />
+            </button>
+            <button className="btn sm ghost" title={t("live.resetLayout")} aria-label={t("live.resetLayout")} onClick={() => api.updateFixtures(full.patch.map((p) => ({ id: p.id, x: -1, y: -1 })))}>
               <Icon name="layout" />
             </button>
             <button className="btn sm" onClick={() => setSelected(full.patch.map((p) => p.id))}>{t("live.selectAll")}</button>
-            <button className="btn sm" onClick={() => setSelected([])} disabled={!selected.length}>{t("live.selectNone")}</button>
+            <button className="btn sm" onClick={() => setSelected([])} disabled={!chosen.length}>{t("live.selectNone")}</button>
           </>}
           hint={t("live.hint")} />
       </div>
@@ -81,7 +89,7 @@ export function LivePage({ selected, setSelected, goPatch }: Props) {
         </label>
         {showTl && <div className="live-timeline"><TimelineEditor embedded /></div>}
       </div>
-      <LiveTools selected={selected} onDrag={showTl ? startTimelineDrag : undefined} />
+      <LiveTools selected={chosen} onDrag={showTl ? startTimelineDrag : undefined} />
     </div>
   );
 }
@@ -89,15 +97,24 @@ export function LivePage({ selected, setSelected, goPatch }: Props) {
 // ---------------------------------------------------------------- stage
 
 function Stage({ full, selected, setSelected, info, tools, hint }: {
-  full: FullState; selected: string[]; setSelected: (ids: string[]) => void; info?: ReactNode; tools?: ReactNode; hint?: string;
+  full: FullState; selected: string[]; setSelected: (ids: string[]) => void; info?: ReactNode;
+  /** The stage's buttons; editImage adds a picture, or starts moving/sizing the one there is. */
+  tools?: (editImage: () => void) => ReactNode; hint?: string;
 }) {
   const t = useT();
+  const [editImg, setEditImg] = useState(false);
+  const img = full.stageImage ?? null;
+  useEffect(() => { if (!img) setEditImg(false); }, [img]);
+  const editImage = () => (img ? setEditImg(true) : pickStageImage(ref.current, null, () => setEditImg(true)));
   const { heads } = useLive();
   const ref = useRef<HTMLDivElement>(null);
   const base = useMemo(() => stagePositions(full.patch), [full.patch]);
   const [drag, setDrag] = useState<{ ids: string[]; dx: number; dy: number } | null>(null);
   const [lasso, setLasso] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const gesture = useRef<{ kind: "move" | "lasso"; id?: string; sx: number; sy: number; moved: boolean; additive: boolean } | null>(null);
+  // the gesture keeps its own last drag/lasso: pointerup can arrive before the last move was rendered, and then
+  // the `drag`/`lasso` state seen by onUp is a step behind (or still null after a single quick move)
+  const gesture = useRef<{ kind: "move" | "lasso"; id?: string; sx: number; sy: number; moved: boolean; additive: boolean;
+    drag?: { ids: string[]; dx: number; dy: number }; lasso?: { x0: number; y0: number; x1: number; y1: number } } | null>(null);
   const rig = useMemo(() => Object.fromEntries(full.rig.fixtures.map((f) => [f.id, f])), [full.rig.fixtures]);
   const types = useShow().boot?.library;
   const identify = new Set(full.identify);
@@ -129,14 +146,23 @@ function Stage({ full, selected, setSelected, info, tools, hint }: {
     g.moved = true;
     if (g.kind === "move") {
       const ids = selected.includes(g.id!) ? selected : [g.id!];
-      setDrag({ ids, dx: p.x - g.sx, dy: p.y - g.sy });
-    } else setLasso({ x0: g.sx, y0: g.sy, x1: p.x, y1: p.y });
+      g.drag = { ids, dx: p.x - g.sx, dy: p.y - g.sy };
+      setDrag(g.drag);
+    } else setLasso(g.lasso = { x0: g.sx, y0: g.sy, x1: p.x, y1: p.y });
+  };
+
+  // a cancelled pointer (the browser took over the touch, a dialog popped up) changes nothing
+  const onCancel = () => {
+    gesture.current = null;
+    setDrag(null);
+    setLasso(null);
   };
 
   const onUp = () => {
     const g = gesture.current;
     gesture.current = null;
     if (!g) return;
+    const drag = g.drag, lasso = g.lasso;
     if (g.kind === "move") {
       if (g.moved && drag) {
         const moved = new Set(drag.ids);
@@ -165,12 +191,16 @@ function Stage({ full, selected, setSelected, info, tools, hint }: {
   };
 
   return (
-    <div className={"stage" + (full.patch.length <= 8 ? " few" : "")} ref={ref} onPointerDown={onStageDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+    <div className={"stage" + (full.patch.length <= 8 ? " few" : "") + (img ? " has-img" : "") + (editImg ? " img-edit" : "")} ref={ref}
+      onPointerDown={editImg ? undefined : onStageDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
+      {img && <StageImageLayer img={img} editing={editImg} stage={ref} />}
       <div className="stage-label">{t("live.stageLabel")}</div>
       {/* clicks on these never start a lasso or deselect */}
-      {info && <div className="stage-info" onPointerDown={(e) => e.stopPropagation()}>{info}</div>}
-      {tools && <div className="stage-tools" onPointerDown={(e) => e.stopPropagation()}>{tools}</div>}
-      {hint && <div className="stage-hint">{hint}</div>}
+      {info && !editImg && <div className="stage-info" onPointerDown={(e) => e.stopPropagation()}>{info}</div>}
+      {editImg && img
+        ? <div className="stage-tools" onPointerDown={(e) => e.stopPropagation()}><StageImageTools img={img} stage={ref} onDone={() => setEditImg(false)} /></div>
+        : tools && <div className="stage-tools" onPointerDown={(e) => e.stopPropagation()}>{tools(editImage)}</div>}
+      {hint && <div className="stage-hint">{editImg ? t("stageImg.hint") : hint}</div>}
       {full.patch.map((p) => {
         const info = rig[p.id];
         const b = base[p.id];

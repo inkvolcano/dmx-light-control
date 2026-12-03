@@ -65,9 +65,12 @@ export function App() {
   const hiddenKey = (full?.settings.hiddenPages ?? []).join(",");
   // shown in the menu: not hidden by the user, and available here (no screen sync on Linux)
   const visible = (id: string) => isShown(id, full?.settings.hiddenPages) && !(id === "screen" && onLinux());
+  // boot arrives after the first render: re-check once the platform is known, so a "screen" page remembered
+  // in this browser does not stay open on the Pi
+  const platform = boot?.platform;
   useEffect(() => {
     if (!visible(page)) setPage(pages.find((p) => visible(p.id))?.id ?? "settings");
-  }, [hiddenKey]); // eslint-disable-line react-hooks/exhaustive-deps -- not on page: a hidden page opened from elsewhere stays open
+  }, [hiddenKey, platform]); // eslint-disable-line react-hooks/exhaustive-deps -- not on page: a hidden page opened from elsewhere stays open
   // other parts of the app can open a page (e.g. the effects panel opens the Screen page)
   useEffect(() => {
     const go = (e: Event) => {
@@ -85,6 +88,8 @@ export function App() {
         window.dispatchEvent(new Event("dmx-livetimeline"));
         return;
       }
+      // the Pi has no screen sync: never open its setup page there, whoever asks
+      if (p === "screen" && onLinux()) return;
       if (pages.some((x) => x.id === p)) setPage(p as PageId);
     };
     window.addEventListener("dmx-goto", go);

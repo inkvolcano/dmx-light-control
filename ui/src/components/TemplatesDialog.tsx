@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type SceneTemplateInfo } from "../api";
 import { useLang, useT } from "../i18n";
 import { useShow } from "../store";
@@ -16,6 +16,14 @@ export function TemplatesDialog({ onClose, selected = [] }: { onClose: () => voi
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => { api.sceneTemplates().then(setItems).catch(() => {}); }, []);
+  // Escape closes, as with the other dialogs
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") closeRef.current(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
 
   // lamps chosen on the stage (not all): the examples are spread over those, and named so
   const some = selected.length > 0 && selected.length < full!.patch.length ? selected : [];
@@ -29,9 +37,11 @@ export function TemplatesDialog({ onClose, selected = [] }: { onClose: () => voi
   const add = async () => {
     const keys = [...picked];
     const names = Object.fromEntries(items.filter((x) => picked.has(x.key)).map((x) => [x.key, name(x)]));
-    const r = await api.addSceneTemplates(keys, names, some);
-    setMsg(t("tpl.added", { n: r.added }) + (r.skipped ? " " + t("tpl.skipped", { n: r.skipped }) : ""));
-    setPicked(new Set());
+    try {
+      const r = await api.addSceneTemplates(keys, names, some);
+      setMsg(t("tpl.added", { n: r.added }) + (r.skipped ? " " + t("tpl.skipped", { n: r.skipped }) : ""));
+      setPicked(new Set());
+    } catch (e) { setMsg(String(e)); }   // e.g. the app was busy: say so instead of nothing happening
   };
 
   return (
@@ -39,7 +49,7 @@ export function TemplatesDialog({ onClose, selected = [] }: { onClose: () => voi
       <div className="box editor" onClick={(e) => e.stopPropagation()}>
         <div className="row">
           <h2 style={{ flex: 1 }}><Icon name="sparkles" /> {t("tpl.title")}</h2>
-          <button className="btn ghost icon-btn" onClick={onClose}>×</button>
+          <button className="btn ghost icon-btn" onClick={onClose} title={t("toast.close")} aria-label={t("toast.close")}>×</button>
         </div>
         <p className="hint">{t("tpl.hint")}</p>
         <div className={"note" + (none ? " warn" : "")}><Icon name={none ? "warn" : "info"} />{none ? t("tpl.pickFirst") : some.length ? t("tpl.forSelection", { n: some.length }) : t("tpl.forAll", { n: full!.patch.length })}</div>

@@ -24,10 +24,11 @@ export function OutputCard({ settings, save }: { settings: AppSettings; save: (c
     setRec({ busy: true, result: t(deep ? "usb.restarting" : "usb.recovering"), offerDeep: false, ok: false });
     try {
       const r = await api.recover(deep);
+      // the Pi has no "let Windows restart the dongle" step: its texts must not talk about Windows
       if (r.connected) setRec({ busy: false, result: t("usb.ok"), offerDeep: false, ok: true });
-      else if (!r.devicePresent) setRec({ busy: false, result: t("usb.notSeen"), offerDeep: false, ok: false });
+      else if (!r.devicePresent) setRec({ busy: false, result: t(onLinux() ? "linux.notSeen" : "usb.notSeen"), offerDeep: false, ok: false });
       else if (r.cancelled) setRec({ busy: false, result: t("usb.cancelled"), offerDeep: true, ok: false });
-      else setRec({ busy: false, result: t(deep ? "usb.stillNot" : "usb.softFailed"), offerDeep: !deep, ok: false });
+      else setRec({ busy: false, result: t(onLinux() ? "linux.softFailed" : deep ? "usb.stillNot" : "usb.softFailed"), offerDeep: !deep, ok: false });
     } catch (e) {
       setRec({ busy: false, result: String(e), offerDeep: false, ok: false });
     }
@@ -84,8 +85,8 @@ export function OutputCard({ settings, save }: { settings: AppSettings; save: (c
       </label>}
       <div className="row">
         <button className="btn primary" disabled={rec.busy} onClick={() => recover(false)} title={t("usb.hint")}><Icon name="power" /> {t("usb.recover")}</button>
-        <button className="btn" onClick={() => api.reconnect()}><Icon name="refresh" /> {t("status.reconnect")}</button>
-        <button className="btn ghost" onClick={async () => setLog(log ? null : await api.log())}>{t("diag.log")}</button>
+        <button className="btn" onClick={() => api.reconnect().catch(() => {})}><Icon name="refresh" /> {t("status.reconnect")}</button>
+        <button className="btn ghost" onClick={async () => setLog(log !== null ? null : await api.log().catch((e) => String(e)))}>{t("diag.log")}</button>
       </div>
       {!linux && <div className="row">
         <button className="btn" disabled={power.busy} onClick={usbPower}><Icon name="bolt" /> {t("usb.powerButton")}</button>

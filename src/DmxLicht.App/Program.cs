@@ -21,6 +21,8 @@ static class Program
 {
     static readonly string FixturesDir = Path.Combine(Log.Dir, "Fixtures");
     public static readonly string AudioDir = Path.Combine(Log.Dir, "Audio");
+    /// <summary>Pictures for behind the stage.</summary>
+    public static readonly string StageDir = Path.Combine(Log.Dir, "Podium");
     public static (DmxLicht.Core.Control.OscServer osc, MidiControl midi, Action<DmxLicht.Core.Control.ControlSettings> apply) Controls;
 
     /// <summary>Closes the app cleanly (show saved, web server stopped); used by the updater.</summary>
@@ -283,6 +285,8 @@ static class Program
     /// <summary>The preferred port, or a free one if something else uses it.</summary>
     static int FreePort(int preferred)
     {
+        // a broken port in show.json (0, 70000) must not stop the app from starting: the usual one then
+        if (preferred is < 1 or > 65535) preferred = 5150;
         try
         {
             var l = new TcpListener(IPAddress.Loopback, preferred);

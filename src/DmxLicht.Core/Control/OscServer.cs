@@ -16,7 +16,7 @@ public sealed record OscMessage(string Address, IReadOnlyList<object> Args);
 /// </summary>
 public sealed class OscServer : IDisposable
 {
-    static readonly HashSet<string> OneShot = new() { "scene", "tap", "flash", "effect", "color", "colour", "on", "off", "stop", "timeline" };
+    static readonly HashSet<string> OneShot = new() { "scene", "preset", "tap", "flash", "effect", "color", "colour", "on", "off", "stop", "timeline" };
 
     readonly LightEngine engine;
     UdpClient udp;
