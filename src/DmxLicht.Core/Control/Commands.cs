@@ -40,9 +40,11 @@ public static class Commands
         return verb switch
         {
             "scene" => engine.Read(s => Find(s.Scenes, a0, x => x.Name)) == null ? "scene not found: " + a0 : null,
-            "color" => ParseColor(a0) == null ? "unknown colour: " + a0 : null,
+            "color" => ParseColor(a0) == null ? "unknown colour: " + a0 : MissingGroup(engine, parts.Count > 2 ? parts[2] : null),
+            "on" or "off" => MissingGroup(engine, a0),
             "flash" => a0 != null && ParseColor(a0) == null ? "unknown colour: " + a0 : null,
-            "effect" => FindEffect(a0) >= 0 || IsScreen(a0) || engine.Read(s => Find(s.State.Chases, a0, x => x.Name)) != null ? null : "effect not found: " + a0,
+            "effect" => FindEffect(a0) >= 0 || IsScreen(a0) || engine.Read(s => Find(s.State.Chases, a0, x => x.Name)) != null
+                ? MissingGroup(engine, parts.Count > 2 ? parts[2] : null) : "effect not found: " + a0,
             "timeline" when parts.Count > 2 && a0 is "play" or "go" => engine.Read(s => Find(s.Timelines, parts[2], x => x.Name)) == null ? "timeline not found: " + parts[2] : null,
             _ => null,
         };
@@ -121,10 +123,12 @@ public static class Commands
                 case "off":
                 {
                     bool on = command.Equals("on", StringComparison.OrdinalIgnoreCase);
+                    if (MissingGroup(engine, a0) is string bad) return bad;
                     Live(engine, s =>
                     {
-                        foreach (string id in Targets(s, a0)) s.State.Look(id).On = on;
-                        s.State.Mode = OutputMode.Static;
+                        List<string> ids = Targets(s, a0).ToList();
+                        foreach (string id in ids) s.State.Look(id).On = on;
+                        LookChanged(s, ids, a0 == null);
                     });
                     return "ok";
                 }
@@ -133,10 +137,12 @@ public static class Commands
                 {
                     ColorRef c = ParseColor(a0);
                     if (c == null) return "unknown colour: " + a0;
+                    if (MissingGroup(engine, a1) is string bad) return bad;
                     Live(engine, s =>
                     {
-                        foreach (string id in Targets(s, a1)) { FixtureLook l = s.State.Look(id); l.On = true; l.Color = c; }
-                        s.State.Mode = OutputMode.Static;
+                        List<string> ids = Targets(s, a1).ToList();
+                        foreach (string id in ids) { FixtureLook l = s.State.Look(id); l.On = true; l.Color = c; }
+                        LookChanged(s, ids, a1 == null);
                     });
                     return "ok";
                 }
@@ -146,6 +152,8 @@ public static class Commands
                     int fx = screen ? -1 : FindEffect(a0);
                     CustomChase chase = fx >= 0 || screen ? null : engine.Read(s => Find(s.State.Chases, a0, x => x.Name));
                     if (fx < 0 && chase == null && !screen) return "effect not found: " + a0;
+                    // a group that is not there (renamed?) must not turn into "all lamps"
+                    if (MissingGroup(engine, a1) is string bad) return bad;
                     Live(engine, s =>
                     {
                         FixtureGroup g = a1 == null ? null : Find(s.Groups, a1, x => x.Name);
@@ -154,11 +162,13 @@ public static class Commands
                         if (screen) e.ChaseId = null;
                         else if (chase != null) e.ChaseId = chase.Id;
                         else { e.EffectIndex = fx; e.ChaseId = null; }
-                        if (g == null) { s.State.Effect = e; s.State.Mode = OutputMode.Effect; }
+                        // for everyone: no lamps held to their own colour, no effects on a selection (as the app's Start)
+                        if (g == null) { s.State.Effect = e; s.State.Mode = OutputMode.Effect; Selection.Clear(s.State); }
                         else
                         {
                             s.State.Layers.RemoveAll(l => l.GroupId == g.Id && l.Source == null);
                             s.State.Layers.Add(new EffectLayer { GroupId = g.Id, Effect = e });
+                            Selection.Unhold(s.State, g.FixtureIds ?? new());   // the group shows its effect, not a held colour
                         }
                     });
                     return "ok";
@@ -225,6 +235,20 @@ public static class Commands
 
     static void Live(LightEngine engine, Action<Storage.ShowFile> change) =>
         engine.Change(s => { change(s); s.State.ActiveScene = null; }, fade: Fade(engine.Show.State.FadeMs), cut: true);
+
+    /// <summary>"group not found: X" when a group was named but is not there (renamed or removed), else null.</summary>
+    static string MissingGroup(LightEngine engine, string group) =>
+        group == null || engine.Read(s => Find(s.Groups, group, x => x.Name)) != null ? null : "group not found: " + group;
+
+    /// <summary>
+    /// After on/off/colour, as the app's own buttons do: for all lamps a static look (effects on a selection end
+    /// too); for a group only those lamps change - an effect keeps running on the others.
+    /// </summary>
+    static void LookChanged(Storage.ShowFile s, List<string> ids, bool all)
+    {
+        if (all) { s.State.Mode = OutputMode.Static; Selection.Clear(s.State); }
+        else Selection.Hold(s.State, ids);
+    }
 
     static IEnumerable<string> Targets(Storage.ShowFile s, string group)
     {

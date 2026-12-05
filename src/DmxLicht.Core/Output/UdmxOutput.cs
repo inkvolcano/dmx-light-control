@@ -323,7 +323,12 @@ public sealed class UdmxOutput : IDmxOutput
                     needFull = false;
                     failures = 0;
                     Interlocked.Increment(ref frames);
-                    lock (recentFrames) recentFrames.Enqueue(now);
+                    lock (recentFrames)
+                    {
+                        recentFrames.Enqueue(now);
+                        // only the last 2 s count (frames per second); with no screen asking, it must not grow
+                        while (recentFrames.Count > 0 && now - recentFrames.Peek() > 2000) recentFrames.Dequeue();
+                    }
                     status = "Verbonden met uDMX (" + (singleMode ? "kanaal voor kanaal" : "blokken van " + chunk) +
                              (reconnects > 0 ? ", herverbonden: " + reconnects : "") + ")";
                 }
@@ -425,9 +430,17 @@ public sealed class UdmxOutput : IDmxOutput
 
     // ------------------------------------------------------------------ sending
 
+    /// <summary>
+    /// The highest channel ever sent. The dongle keeps every value until it is told otherwise, so channels that are
+    /// no longer in use (a removed lamp, a test channel, another universe) keep being sent - as 0 - up to here.
+    /// </summary>
+    int highWater;
+
     void SendFrame(IUdmxTransport dev, byte[] frame, int count, bool full)
     {
         count = Math.Clamp(count, 1, 512);
+        highWater = Math.Max(highWater, count);
+        count = highWater;
         int first = 1, last = count;
         bool onlyChanged = !full && haveSent;
         if (onlyChanged)

@@ -34,6 +34,8 @@ public sealed class ShowContent
         ShowContent c = SceneOps.Clone(this);
         s.Name = c.Name;
         s.Patch = c.Patch ?? new();
+        s.Patch.RemoveAll(p => p == null);
+        PatchedFixture.MakeIdsUnique(s.Patch);   // an opened show or backup with doubles must not break the app
         s.State = c.State ?? new();
         s.Groups = c.Groups ?? new();
         s.Scenes = c.Scenes ?? new();

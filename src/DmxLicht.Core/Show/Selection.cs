@@ -46,19 +46,37 @@ public static class Selection
             else if (all != null) s.Looks[id] = SceneOps.Clone(all);
             if (st.Faders != null && st.Faders.TryGetValue(id, out byte[] f)) s.Faders[id] = f;
         }
-        if (st.Mode == OutputMode.Effect)
+        // what each lamp did in the preset: its own effect (one started on a selection, as "Politie" on lamp 1 from
+        // the examples), the preset's main effect, or its fixed look. Before, only the main effect counted, so a
+        // preset for some lamps lost its own effect (or showed the effect that ran when it was saved).
+        var set = ids.ToHashSet();
+        var own = new Dictionary<string, EffectLayer>();
+        foreach (EffectLayer l in st.Layers ?? new())
+            if (l?.Source == null && l?.FixtureIds != null && l.Effect != null)
+                foreach (string id in l.FixtureIds)
+                    if (set.Contains(id)) own.TryAdd(id, l);
+        bool mainFx = st.Mode == OutputMode.Effect;
+        var heldInPreset = (st.Held ?? new()).ToHashSet();
+        List<string> fixedLook = ids.Where(id => !own.ContainsKey(id) && (!mainFx || heldInPreset.Contains(id))).ToList();
+        List<string> running = ids.Where(id => !fixedLook.Contains(id)).ToList();
+        if (running.Count > 0)
         {
-            var set = ids.ToHashSet();
-            Release(s, set);
-            s.Held.RemoveAll(set.Contains);
-            string gid = ScenePrefix + scene.Id;
-            EffectLayer layer = s.Layers.FirstOrDefault(l => l.GroupId == gid && l.Source == null);
-            if (layer == null) s.Layers.Add(layer = new EffectLayer { GroupId = gid, FixtureIds = new() });
-            layer.Effect = st.Effect ?? new();
-            foreach (string id in ids)
-                if (!layer.FixtureIds.Contains(id)) layer.FixtureIds.Add(id);
+            var moving = running.ToHashSet();
+            Release(s, moving);
+            s.Held.RemoveAll(moving.Contains);
+            // one layer per effect of the preset, named after the preset (and the layer it came from)
+            foreach (var g in running.GroupBy(id => own.TryGetValue(id, out EffectLayer l) ? l.GroupId : null))
+            {
+                string gid = ScenePrefix + scene.Id + (g.Key == null ? "" : ":" + g.Key);
+                EffectSettings fx = g.Key == null ? st.Effect ?? new() : own[g.First()].Effect;
+                EffectLayer layer = s.Layers.FirstOrDefault(l => l.GroupId == gid && l.Source == null);
+                if (layer == null) s.Layers.Add(layer = new EffectLayer { GroupId = gid, FixtureIds = new() });
+                layer.Effect = SceneOps.Clone(fx);
+                foreach (string id in g)
+                    if (!layer.FixtureIds.Contains(id)) layer.FixtureIds.Add(id);
+            }
         }
-        else Hold(s, ids);
+        if (fixedLook.Count > 0) Hold(s, fixedLook);
         s.ActiveScene = null;
     }
 

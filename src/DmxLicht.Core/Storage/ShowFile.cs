@@ -125,6 +125,9 @@ public sealed class ShowFile
                 ShowFile f = JsonSerializer.Deserialize<ShowFile>(File.ReadAllText(path), Json.Options) ?? new ShowFile();
                 // a flash or timeline effect that ran when the app closed is not part of the show
                 f.State?.Layers?.RemoveAll(l => l.Source != null);
+                f.Patch ??= new();
+                f.Patch.RemoveAll(p => p == null);
+                if (PatchedFixture.MakeIdsUnique(f.Patch)) Log.Write("show.json had lamps with the same id: they got new ids");
                 return f;
             }
         }

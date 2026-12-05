@@ -347,6 +347,7 @@ export const nl: Record<string, string> = {
   "fxcat.ownOnly": "Eigen",
   "groups.edit": "Groep bewerken",
   "fx.layerEdit": "Dit effect aanpassen",
+  "patch.past512": "Loopt door tot kanaal {end}: een universe heeft maar 512 kanalen. Kies een lager adres; de kanalen boven 512 krijgen niets.",
   "nav.music": "Muziek",
   "music.title": "Muziek",
   "music.listening": "Luistert",

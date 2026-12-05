@@ -194,10 +194,13 @@ function PatchList({ full, lib, message }: { full: FullState; lib: FixtureType[]
               <tbody>
                 {patch.map((p) => {
                   const mine = conflicts.filter((c) => c.fixtureA === p.id || c.fixtureB === p.id);
+                  const ty = lib.find((x) => x.id === p.typeId);
+                  const last = p.address + ((ty?.modes.find((m) => m.name === p.mode) ?? ty?.modes[0])?.footprint ?? 1) - 1;
                   return (
-                    <PatchRow key={p.id} p={p} type={lib.find((x) => x.id === p.typeId)} identify={identify.has(p.id)}
+                    <PatchRow key={p.id} p={p} type={ty} identify={identify.has(p.id)}
                       problems={[
                         ...(full.rig.missing.includes(p.id) ? [t("patch.missing")] : []),
+                        ...(last > 512 ? [t("patch.past512", { end: last })] : []),
                         ...mine.map((c) => t("patch.conflict", { name: byId[c.fixtureA === p.id ? c.fixtureB : c.fixtureA]?.name ?? "?", from: c.from, to: c.to })),
                       ]}
                       onChange={(ch) => update(p.id, ch)}
@@ -283,7 +286,7 @@ function PatchRow({ p, type, identify, problems, onChange, onRemove }: {
         <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
           <input className={"input num" + (problems.length ? " invalid" : "")} type="number" min={1} max={512} value={addr}
             onChange={(e) => setAddr(e.target.value)} onBlur={commitAddr} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
-          <span className="mono muted" style={{ whiteSpace: "nowrap" }}>–{Math.min(end, 512)}</span>
+          <span className={"mono " + (end > 512 ? "warn-text" : "muted")} style={{ whiteSpace: "nowrap" }}>–{end}</span>
         </div>
         {code && <div className="sub" title={t("patch.setDisplay", { addr: p.address, code })}>{code}</div>}
       </td>

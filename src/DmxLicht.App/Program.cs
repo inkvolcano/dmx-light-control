@@ -255,6 +255,7 @@ static class Program
         });
         builder.Services.ConfigureHttpJsonOptions(o =>
         {
+            // includes FiniteDoubleConverter: a request with 1e400 or "NaN" is refused instead of breaking the show
             foreach (var c in Json.Compact.Converters) o.SerializerOptions.Converters.Add(c);
             o.SerializerOptions.PropertyNamingPolicy = Json.Compact.PropertyNamingPolicy;
         });

@@ -418,6 +418,7 @@ export const en: Record<string, string> = {
   "fxcat.ownOnly": "Own",
   "groups.edit": "Edit group",
   "fx.layerEdit": "Adjust this effect",
+  "patch.past512": "Runs to channel {end}: a universe has only 512 channels. Pick a lower address; the channels above 512 get nothing.",
   "nav.music": "Music",
   "music.title": "Music",
   "music.listening": "Listening",

@@ -42,7 +42,7 @@ export function IntegrationsPage() {
   const copy = (text: string) => { navigator.clipboard?.writeText(text); setCopied(text); setTimeout(() => setCopied(null), 1200); };
   const tryIt = async () => {
     try {
-      const r = await fetch("api/cmd?c=" + encodeURIComponent(tryLine));
+      const r = await fetch("api/cmd?c=" + encodeURIComponent(tryLine) + (c.triggerKey ? "&key=" + encodeURIComponent(c.triggerKey) : ""));
       setResult(r.ok ? "✓ ok" : "✗ " + (await r.text()));
     } catch (e) { setResult("✗ " + String(e)); }   // app not reachable: say so instead of an unhandled rejection
   };

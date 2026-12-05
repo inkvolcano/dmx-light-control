@@ -33,10 +33,18 @@ public sealed class LightEngine : IDisposable
     /// <summary>Use a different clock source for timelines (the app plays the song).</summary>
     public void UseTimelineClock(Func<Timeline, ITimelineClock> factory) => Timeline = new TimelinePlayer(factory);
 
-    /// <summary>Runs <paramref name="action"/> on the timeline player under the engine lock.</summary>
-    public void WithTimeline(Action<TimelinePlayer, ShowFile> action)
+    /// <summary>
+    /// Runs <paramref name="action"/> on the timeline player under the engine lock. <paramref name="undoable"/>: an edit
+    /// of the timelines themselves (save, remove) is a step of its own for Undo - before, an Undo of an earlier
+    /// colour change silently took all timeline work since then with it.
+    /// </summary>
+    public void WithTimeline(Action<TimelinePlayer, ShowFile> action, bool undoable = false)
     {
-        lock (sync) action(Timeline, Show);
+        lock (sync)
+        {
+            if (undoable) PushUndo();
+            action(Timeline, Show);
+        }
         Changed?.Invoke();
     }
 
@@ -151,6 +159,28 @@ public sealed class LightEngine : IDisposable
     /// With <paramref name="fade"/> &gt; 0 the lamps fade to the new look over that many ms.
     /// <paramref name="undoable"/> = false for things that are not part of the show (settings, strobe, identify).
     /// </summary>
+    /// <summary>
+    /// The master, blackout, white LED and the live fade time (the top bar). They act at once, also while a long fade
+    /// runs (a wake-up over 30 minutes): both ends of that fade get the new master, so the fade itself carries on.
+    /// </summary>
+    public void ChangeMaster(Action<ShowState> change)
+    {
+        lock (sync)
+        {
+            PushUndo();
+            change(Show.State);
+            if (fadeFrom != null)
+            {
+                fadeFrom.Blackout = Show.State.Blackout;
+                fadeFrom.BrightnessPercent = Show.State.BrightnessPercent;
+                fadeFrom.UseWhiteLed = Show.State.UseWhiteLed;
+            }
+            // a fade from a frozen frame cannot take a new master: a blackout then ends it (black now)
+            else if (fadeFromFrame != null && Show.State.Blackout) fadeFromFrame = null;
+        }
+        Changed?.Invoke();
+    }
+
     public void Change(Action<ShowFile> change, bool patchChanged = false, int fade = 0, bool undoable = true, bool cut = false)
     {
         lock (sync)

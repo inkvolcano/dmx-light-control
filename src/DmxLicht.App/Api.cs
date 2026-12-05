@@ -371,7 +371,7 @@ static class Api
                 string oldAudio = i >= 0 ? s.Timelines[i].AudioFile : null;
                 if (i >= 0) s.Timelines[i] = t; else s.Timelines.Add(t);
                 if (player.TimelineId == t.Id && oldAudio != t.AudioFile) { restart = player.Playing; pos = player.PositionMs; player.Unload(); }
-            });
+            }, undoable: true);
             if (restart) engine.WithTimeline((player, s) => player.Play(s.Timelines.First(x => x.Id == t.Id), pos));
             return Results.Ok(new { id = t.Id });
         });
@@ -381,7 +381,7 @@ static class Api
             {
                 if (player.TimelineId == r.Id) player.Stop();
                 s.Timelines.RemoveAll(x => x.Id == r.Id);
-            });
+            }, undoable: true);
             return Results.Ok();
         });
         api.MapPost("/timeline/play", (PlayRequest r) =>
@@ -510,11 +510,13 @@ static class Api
         // ---------- patch ----------
         api.MapPut("/patch", (List<PatchedFixture> patch) =>
         {
+            if (patch == null) return Results.BadRequest();
+            patch.RemoveAll(p => p == null);
+            PatchedFixture.MakeIdsUnique(patch);   // two lamps with one id made the app fail at every start
             foreach (PatchedFixture p in patch)
             {
                 p.Address = Math.Clamp(p.Address, 1, 512);
                 p.Universe = Dmx.Clamp(p.Universe);
-                if (string.IsNullOrWhiteSpace(p.Id)) p.Id = PatchedFixture.NewId();
             }
             engine.Change(s =>
             {
@@ -597,11 +599,15 @@ static class Api
             engine.Change(s =>
             {
                 int existing = s.Patch.Count(p => p.TypeId == t.Id);
+                int nextUni = Dmx.Clamp(r.Universe ?? 1), nextAddr = r.Address is int a0 ? Math.Clamp(a0, 1, 512) : 1;
                 for (int i = 0; i < count; i++)
                 {
-                    // the first free spot from the asked universe on (a full universe continues in the next one)
-                    var (uni, addr) = i == 0 && r.Address is int a ? (Dmx.Clamp(r.Universe ?? 1), Math.Clamp(a, 1, 512))
+                    // with an address: the lamps follow each other from there (10, 13, 16 for 3-channel lamps), each on
+                    // the first free spot at or after it; without one: the first free spot of the universe
+                    var (uni, addr) = r.Address is int
+                        ? Rig.NextFreeFrom(UsedRanges(engine, s), m.Footprint, nextUni, nextAddr)
                         : Rig.NextFree(UsedRanges(engine, s), m.Footprint, r.Universe ?? 1);
+                    if (addr >= 1) { nextUni = uni; nextAddr = addr + m.Footprint; }
                     if (addr < 1) { failed++; continue; }
                     s.Patch.Add(new PatchedFixture
                     {
@@ -639,12 +645,13 @@ static class Api
 
         api.MapPost("/master", (MasterRequest r) =>
         {
-            engine.Change(s =>
+            // at once, also during a running fade (a blackout must never wait for a 30-minute wake-up fade)
+            engine.ChangeMaster(st =>
             {
-                if (r.Brightness is int b) s.State.BrightnessPercent = Math.Clamp(b, 0, 100);
-                if (r.Blackout is bool bo) s.State.Blackout = bo;
-                if (r.UseWhiteLed is bool w) s.State.UseWhiteLed = w;
-                if (r.FadeMs is int fm) s.State.FadeMs = Math.Clamp(fm, 0, 60000);
+                if (r.Brightness is int b) st.BrightnessPercent = Math.Clamp(b, 0, 100);
+                if (r.Blackout is bool bo) st.Blackout = bo;
+                if (r.UseWhiteLed is bool w) st.UseWhiteLed = w;
+                if (r.FadeMs is int fm) st.FadeMs = Math.Clamp(fm, 0, 60000);
             });
             return Results.Ok();
         });
@@ -839,7 +846,7 @@ static class Api
                 if (chosen.Length > 0) ids = ids.Intersect(chosen).ToList();
                 if (ids.Count >= patch.Count) { SceneOps.Apply(sc.State, s.State, patch); s.State.ActiveScene = sc.Id; }
                 else if (ids.Count > 0) Selection.ApplyScene(sc, s.State, ids);
-            }, fade: sc.FadeMs);
+            }, fade: sc.FadeMs, cut: sc.FadeMs <= 0);   // a preset without fade is there at once, also during another fade
             return Results.Ok();
         });
         api.MapPost("/scenes/remove", (IdRequest r) =>
@@ -1148,11 +1155,24 @@ static class Api
             });
             return Results.Json(new { ok = true }, Json.Compact);
         });
-        api.MapGet("/pair/code", (HttpContext ctx) => LocalOnly(ctx) ?? Results.Json(new { code = Pairing.Code }, Json.Compact));
-        api.MapPost("/pair/new-code", (HttpContext ctx) => LocalOnly(ctx) ?? Results.Json(new { code = Pairing.NewCode() }, Json.Compact));
+        // the pairing code and the paired devices: on Windows only on the PC itself. A Pi has no screen - everyone uses
+        // it from a phone or another computer - so there a paired device may, with the PIN when the app is locked.
+        // Before, the code stayed "······" on a Pi and a lost phone could never be removed.
+        IResult PairingAdmin(HttpContext ctx)
+        {
+            if (IsLocal(ctx)) return null;
+            if (OperatingSystem.IsWindows()) return Results.Text("only on this PC", statusCode: 403);
+            if (!Pairing.IsPaired(engine, ctx.Request.Cookies[Pairing.Cookie])) return Results.Text("pair this device first", statusCode: 403);
+            AppSettings st = engine.Show.Settings;
+            if (st.Locked && !string.IsNullOrEmpty(st.OperatorPin) && ctx.Request.Headers["X-Dmx-Pin"] != st.OperatorPin)
+                return Results.Text("locked", statusCode: 403);
+            return null;
+        }
+        api.MapGet("/pair/code", (HttpContext ctx) => PairingAdmin(ctx) ?? Results.Json(new { code = Pairing.Code }, Json.Compact));
+        api.MapPost("/pair/new-code", (HttpContext ctx) => PairingAdmin(ctx) ?? Results.Json(new { code = Pairing.NewCode() }, Json.Compact));
         api.MapPost("/devices/remove", (HttpContext ctx, IdRequest r) =>
         {
-            if (LocalOnly(ctx) is IResult denied) return denied;
+            if (PairingAdmin(ctx) is IResult denied) return denied;
             engine.Change(s => s.Settings.Devices?.RemoveAll(d => d.Id == r.Id), undoable: false);
             return Results.Ok();
         });

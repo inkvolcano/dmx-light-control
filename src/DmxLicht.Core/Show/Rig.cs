@@ -31,6 +31,19 @@ public sealed class PatchedFixture
     public double Y { get; set; } = -1;
 
     public static string NewId() => Guid.NewGuid().ToString("N")[..8];
+
+    /// <summary>Gives every lamp a unique id (a second lamp with the same, or no, id gets a new one). True when one changed.</summary>
+    public static bool MakeIdsUnique(List<PatchedFixture> patch)
+    {
+        var seen = new HashSet<string>();
+        bool changed = false;
+        foreach (PatchedFixture p in patch ?? new())
+        {
+            if (p == null) continue;
+            if (string.IsNullOrWhiteSpace(p.Id) || !seen.Add(p.Id)) { p.Id = NewId(); seen.Add(p.Id); changed = true; }
+        }
+        return changed;
+    }
 }
 
 /// <summary>A patched fixture with its type and mode looked up.</summary>
@@ -100,9 +113,13 @@ public sealed class Rig
         var rig = new Rig(ok, missing);
         if (groups != null)
         {
-            var index = rig.Fixtures.Select((f, i) => (f.Patch.Id, i)).ToDictionary(x => x.Id, x => x.i);
-            rig.Groups = groups.ToDictionary(g => g.Id,
-                g => g.FixtureIds.Where(index.ContainsKey).Select(id => index[id]).OrderBy(i => i).ToArray());
+            // tolerant of doubles (an old or hand-edited show): the first one counts, the app must always start
+            var index = new Dictionary<string, int>();
+            for (int i = 0; i < rig.Fixtures.Count; i++) index.TryAdd(rig.Fixtures[i].Patch.Id ?? "", i);
+            var byGroup = new Dictionary<string, int[]>();
+            foreach (FixtureGroup g in groups.Where(g => g?.Id != null))
+                byGroup.TryAdd(g.Id, (g.FixtureIds ?? new()).Where(index.ContainsKey).Select(id => index[id]).Distinct().OrderBy(i => i).ToArray());
+            rig.Groups = byGroup;
         }
         return rig;
     }
@@ -140,6 +157,24 @@ public sealed class Rig
             if (a > 0) return (u, a);
         }
         return (-1, -1);
+    }
+
+    /// <summary>
+    /// The first spot at or after <paramref name="fromAddress"/> in <paramref name="universe"/> where the fixture fits
+    /// without overlap; when that universe has no room from there on, the first free spot from the next universe.
+    /// </summary>
+    public static (int Universe, int Address) NextFreeFrom(IEnumerable<(int universe, int address, int footprint)> used, int footprint, int universe, int fromAddress)
+    {
+        var all = used.ToList();
+        int u = Dmx.Clamp(universe);
+        var taken = all.Where(x => Dmx.Clamp(x.universe) == u).Select(x => (x.address, x.footprint)).OrderBy(x => x.address).ToList();
+        for (int a = Math.Max(1, fromAddress); a + footprint - 1 <= 512;)
+        {
+            var hit = taken.FirstOrDefault(x => a <= x.address + x.footprint - 1 && x.address <= a + footprint - 1);
+            if (hit == default) return (u, a);
+            a = hit.address + hit.footprint;
+        }
+        return u < Dmx.MaxUniverses ? NextFree(all, footprint, u + 1) : (-1, -1);
     }
 
     /// <summary>First address where a fixture with <paramref name="footprint"/> channels fits without overlap.</summary>

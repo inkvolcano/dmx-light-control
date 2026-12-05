@@ -134,7 +134,7 @@ export function EffectsPanel({ selected = [], onDrag, requireSelection = false }
       : p === "Step" ? t("fx.step") : p === "OnOff" ? t("fx.on") + "/" + t("fx.off") : t("fx.delay")));
 
   const layerTitle = (id: string) => id.startsWith("scene:")
-    ? t("rail.sceneOnSelection", { name: full!.scenes.find((x) => "scene:" + x.id === id)?.name ?? "?" })
+    ? t("rail.sceneOnSelection", { name: full!.scenes.find((x) => id.slice(6).split(":")[0] === x.id)?.name ?? "?" })
     : id.startsWith("sel:") ? t("rail.selectionLayer", { n: layers.find((l) => l.groupId === id)?.fixtureIds?.length ?? 0 })
     : groups.find((g) => g.id === id)?.name ?? "?";
 

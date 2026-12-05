@@ -49,9 +49,9 @@ public static class FrameBuilder
                 foreach (RigFixture fx in rig.Fixtures)
                 {
                     s.Faders.TryGetValue(fx.Patch.Id, out byte[] v);
-                    int b = fx.BaseChannel;
+                    int b = fx.BaseChannel, end = Dmx.Offset(fx.Universe) + 512;   // a lamp past 512 must not spill into the next universe
                     for (int c = 1; c <= fx.Mode.Footprint; c++)
-                        Put(f, b + c, v != null && c < v.Length ? v[c] : 0);
+                        Put(f, end, b + c, v != null && c < v.Length ? v[c] : 0);
                 }
                 break;
         }
@@ -141,7 +141,7 @@ public static class FrameBuilder
     {
         FixtureMode mode = fx.Mode;
         if (strobeOn && !softFlash && !mode.Channels.Any(c => c.Kind == ChannelKind.Strobe)) master = 0;
-        int b = fx.BaseChannel;
+        int b = fx.BaseChannel, end = Dmx.Offset(fx.Universe) + 512;   // a lamp past 512 must not spill into the next universe
         int cells = mode.CellCount;
         bool globalDim = mode.Channels.Any(c => c.Kind == ChannelKind.Dimmer && c.Cell < 0);
 
@@ -156,7 +156,7 @@ public static class FrameBuilder
                 case ChannelKind.Dimmer:
                     double k = ch.Cell >= 0 ? (globalDim ? lvl : lvl * master)
                              : (cells == 1 ? lvl * master : master);
-                    Put(f, b + ch.Number, (int)Math.Round(255 * k));
+                    Put(f, end, b + ch.Number, (int)Math.Round(255 * k));
                     break;
 
                 case ChannelKind.Red:
@@ -166,7 +166,7 @@ public static class FrameBuilder
                 case ChannelKind.Amber:
                 case ChannelKind.UV:
                     Light e = rig.FoldMissingEmitters ? Fold(colors[cell], mode, cell) : colors[cell];
-                    Put(f, b + ch.Number, (int)Math.Round(Emitter(e, ch.Kind) * ColorScale(mode, cell, cells, globalDim, lvl, master)));
+                    Put(f, end, b + ch.Number, (int)Math.Round(Emitter(e, ch.Kind) * ColorScale(mode, cell, cells, globalDim, lvl, master)));
                     break;
 
                 case ChannelKind.Hue:
@@ -177,15 +177,15 @@ public static class FrameBuilder
                     double val = ch.Kind == ChannelKind.Hue ? h * 255.0
                                : ch.Kind == ChannelKind.Saturation ? s * 255.0
                                : v * 255.0 * ColorScale(mode, cell, cells, globalDim, lvl, master);
-                    Put(f, b + ch.Number, (int)Math.Round(val));
+                    Put(f, end, b + ch.Number, (int)Math.Round(val));
                     break;
 
                 case ChannelKind.Fixed:
-                    Put(f, b + ch.Number, ch.Default);
+                    Put(f, end, b + ch.Number, ch.Default);
                     break;
 
                 case ChannelKind.Strobe:
-                    Put(f, b + ch.Number, strobeOn
+                    Put(f, end, b + ch.Number, strobeOn
                         ? (int)Math.Round(ch.RangeMin + (ch.RangeMax - ch.RangeMin) * (strobeSpeed - 1) / 99.0)
                         : ch.Default);
                     break;
@@ -248,14 +248,15 @@ public static class FrameBuilder
     /// <summary>Only the fixed and strobe/shutter channels of a fixture that is off, at their resting values.</summary>
     static void WriteResting(byte[] f, RigFixture fx)
     {
-        int b = fx.BaseChannel;
+        int b = fx.BaseChannel, end = Dmx.Offset(fx.Universe) + 512;   // a lamp past 512 must not spill into the next universe
         foreach (ChannelDef ch in fx.Mode.Channels)
-            if (ch.Kind is ChannelKind.Fixed or ChannelKind.Strobe && ch.Default != 0) Put(f, b + ch.Number, ch.Default);
+            if (ch.Kind is ChannelKind.Fixed or ChannelKind.Strobe && ch.Default != 0) Put(f, end, b + ch.Number, ch.Default);
     }
 
-    static void Put(byte[] f, int ch, int v)
+    /// <summary>Writes one channel; <paramref name="end"/> = the last channel of the lamp's own universe.</summary>
+    static void Put(byte[] f, int end, int ch, int v)
     {
-        if (ch < 1 || ch >= f.Length) return;
+        if (ch < 1 || ch >= f.Length || ch > end) return;
         f[ch] = (byte)Math.Clamp(v, 0, 255);
     }
 }

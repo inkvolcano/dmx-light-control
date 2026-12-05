@@ -133,7 +133,11 @@ public abstract class NetworkOutput : IDmxOutput
                     }
                     lastSend = now;
                     Interlocked.Increment(ref frames);
-                    lock (recent) recent.Enqueue(now);
+                    lock (recent)
+                    {
+                        recent.Enqueue(now);
+                        while (recent.Count > 0 && now - recent.Peek() > 2000) recent.Dequeue();   // must not grow unread
+                    }
                     error = null;
                 }
             }

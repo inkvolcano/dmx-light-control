@@ -20,7 +20,36 @@ public static class Json
         o.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
         o.Converters.Add(new ColorConverter());
         o.Converters.Add(new ByteArrayAsNumbersConverter());
+        o.Converters.Add(new FiniteDoubleConverter());
         return o;
+    }
+
+    /// <summary>
+    /// Numbers must be real numbers. One "Infinity" or "NaN" in the show (a request with 1e400, say) used to make
+    /// every later save, undo step and screen update fail: such input is refused (400), and if one slips in some
+    /// other way it is written as 0 instead of throwing. Numbers sent as text ("12.5") keep working.
+    /// </summary>
+    public sealed class FiniteDoubleConverter : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            double v;
+            if (reader.TokenType == JsonTokenType.Number)
+            {
+                if (!reader.TryGetDouble(out v)) throw new JsonException("number out of range");
+            }
+            else if (reader.TokenType == JsonTokenType.String)
+            {
+                if (!double.TryParse(reader.GetString(), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out v)) throw new JsonException("not a number");
+            }
+            else throw new JsonException("not a number");
+            if (!double.IsFinite(v)) throw new JsonException("number out of range");
+            return v;
+        }
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(double.IsFinite(value) ? value : 0);
     }
 
     sealed class ColorConverter : JsonConverter<Color>

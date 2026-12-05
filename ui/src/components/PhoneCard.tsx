@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { QrCode } from "./QrCode";
+import { toast } from "./Toast";
 import { currentSettings, onLinux } from "../store";
 
 interface PhoneInfo {
@@ -128,7 +129,7 @@ export function PhoneCard({ settings, save }: { settings: AppSettings; save: (c:
               <div className="row">
                 <span className="muted">{t("phone.code")}</span>
                 <b className="pair-code">{code ?? "······"}</b>
-                <button className="btn sm ghost" onClick={() => api.newPairCode().then((r) => setCode(r.code)).catch(() => {})}>{t("phone.newCode")}</button>
+                <button className="btn sm ghost" onClick={() => api.newPairCode().then((r) => setCode(r.code)).catch((e) => toast(String(e), false))}>{t("phone.newCode")}</button>
               </div>
             )}
             {!pairing && <div className="note warn"><Icon name="warn" />{t("phone.noPairingWarn")}</div>}
@@ -139,7 +140,7 @@ export function PhoneCard({ settings, save }: { settings: AppSettings; save: (c:
                   <div key={d.id} className="row device-row">
                     <span className="grow">{d.name}</span>
                     <span className="muted small">{t("phone.lastSeen", { when: new Date(d.lastSeen).toLocaleString() })}</span>
-                    <button className="btn sm ghost danger" onClick={() => api.removeDevice(d.id).catch(() => {})}>{t("phone.remove")}</button>
+                    <button className="btn sm ghost danger" onClick={() => api.removeDevice(d.id).catch((e) => toast(String(e), false))}>{t("phone.remove")}</button>
                   </div>
                 ))}
               </div>
