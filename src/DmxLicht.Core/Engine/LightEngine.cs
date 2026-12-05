@@ -209,7 +209,11 @@ public sealed class LightEngine : IDisposable
     /// <summary>Latest frame and per-head preview colours (for the UI).</summary>
     public (byte[] frame, string[] heads) Snapshot()
     {
-        lock (sync) return ((byte[])lastFrame.Clone(), Preview.HeadColors(Rig, lastFrame));
+        // the frame is never changed after it is made (each tick builds a new one) and a rig is replaced, not changed:
+        // the colours are worked out outside the lock, so the light never waits for a screen
+        byte[] f; Rig rig;
+        lock (sync) { f = lastFrame; rig = Rig; }
+        return ((byte[])f.Clone(), Preview.HeadColors(rig, f));
     }
 
     public void Start()

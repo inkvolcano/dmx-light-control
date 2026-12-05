@@ -4,7 +4,7 @@ import { ColorInput, contrast } from "../components/ColorPicker";
 import { Icon } from "../components/Icon";
 import { LiveTools, type DragItem, type DragStart } from "../components/LiveTools";
 import { useT } from "../i18n";
-import { onLinux, useLive, useShow } from "../store";
+import { liveStore, onLinux, useLiveSel, useShow } from "../store";
 import { toast } from "../components/Toast";
 
 const uid = () => Math.random().toString(16).slice(2, 10);
@@ -12,6 +12,18 @@ const fmt = (ms: number) => {
   const s = Math.max(0, ms) / 1000;
   return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 };
+
+/** The playhead line: it moves 20x a second on its own, without redrawing the whole timeline. */
+function Playhead({ mine, start, pxPerMs }: { mine: boolean; start: number; pxPerMs: number }) {
+  const pos = useLiveSel((l) => (mine ? l.timeline.positionMs : start));
+  return <div className="tl-playhead" style={{ left: 160 + pos * pxPerMs }} />;
+}
+
+/** The running time next to the transport buttons (tenths of a second). */
+function PlayTime({ mine, start }: { mine: boolean; start: number }) {
+  const tenths = useLiveSel((l) => Math.floor((mine ? l.timeline.positionMs : start) / 100));
+  return <>{fmt(tenths * 100)}</>;
+}
 
 type Drag =
   | { kind: "move"; clipId: string; row: string; startX: number; origStart: number; moved: boolean }
@@ -76,7 +88,12 @@ export function TimelinePage() {
 export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
   const t = useT();
   const { full, boot } = useShow();
-  const { timeline: live } = useLive();
+  // what playing looks like, without the moving position: the editor redraws when play, pause or a wait point
+  // changes, not 20x a second (the playhead and the time redraw on their own)
+  const live = useLiveSel((l) => ({
+    id: l.timeline.id, playing: l.timeline.playing, waiting: l.timeline.waiting,
+    waitAt: l.timeline.waiting != null ? l.timeline.positionMs : null,
+  }));
   const server = full!.timelines;
   const [currentId, setCurrentId] = useState<string | null>(() => server[0]?.id ?? null);
   const [tl, setTl] = useState<Timeline | null>(null);
@@ -159,7 +176,7 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
   const beatMs = tl ? 60000 / tl.bpm : 500;
   const snap = (ms: number) => (tl?.snap ? Math.round(ms / beatMs) * beatMs : Math.round(ms / 10) * 10);
   const isMine = live.id && tl && live.id === tl.id;
-  const playhead = isMine ? live.positionMs : tl?.startMs ?? 0;
+  const playheadNow = () => (isMine ? liveStore.get().timeline.positionMs : tl?.startMs ?? 0);
   const waiting = isMine && live.waiting != null;
   const markers = tl?.markers ?? [];
   const setMarkers = (m: typeof markers) => tl && save({ ...tl, markers: m.sort((a, b) => a.atMs - b.atMs) });
@@ -391,7 +408,7 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
             : <button className="btn lg primary" onClick={() => api.playTimeline(tl.id)}><Icon name="play" /> {t("tl.play")}</button>}
         <button className="btn lg" onClick={() => api.stopTimeline()} disabled={!isMine} title="Home"><Icon name="stop" /> {t("tl.stop")}</button>
         <button className="btn lg icon-btn" style={{ width: 44 }} title={t("tl.next") + " (→)"} aria-label={t("tl.next")} onClick={() => api.nextTimeline(tl.id)}>▶|</button>
-        <span className="tl-time mono">{fmt(playhead)} <span className="muted">/ {fmt(tl.lengthMs)}</span></span>
+        <span className="tl-time mono"><PlayTime mine={!!isMine} start={tl.startMs ?? 0} /> <span className="muted">/ {fmt(tl.lengthMs)}</span></span>
         <label className="check"><input type="checkbox" checked={tl.loop} onChange={(e) => save({ ...tl, loop: e.target.checked })} /><span className="box" /> {t("tl.loop")}</label>
         <label className="row" style={{ gap: 6 }}><span className="muted">BPM</span>
           <input className="input num" type="number" min={30} max={300} value={tl.bpm} onChange={(e) => save({ ...tl, bpm: Math.max(30, Math.min(300, +e.target.value || 120)) })} />
@@ -411,10 +428,10 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
         </label>)}
         {tl.audioFile && <button className="btn sm ghost icon-btn" title={t("tl.removeAudio")} aria-label={t("tl.removeAudio")} onClick={() => save({ ...tl, audioFile: null }, true)}>×</button>}
         <div className="tl-points">
-          <button className="btn sm" title={t("tl.setStartHint")} onClick={() => save({ ...tl, startMs: Math.min(snap(playhead), (tl.endMs ?? tl.lengthMs) - beatMs / 2) })}><span className="flag start" /> {t("tl.setStart")}</button>
-          <button className="btn sm" title={t("tl.setEndHint")} onClick={() => save({ ...tl, endMs: Math.max(snap(playhead), (tl.startMs ?? 0) + beatMs / 2) })}><span className="flag end" /> {t("tl.setEnd")}</button>
-          <button className="btn sm" title={t("tl.waitHint")} onClick={() => setMarkers([...markers, { id: Math.random().toString(16).slice(2, 10), atMs: snap(playhead), name: t("tl.waitName", { n: markers.filter((m) => m.kind === "wait").length + 1 }), kind: "wait" }])}><span className="mk wait" /> {t("tl.addWait")}</button>
-          <button className="btn sm" title={t("tl.cueHint")} onClick={() => setMarkers([...markers, { id: Math.random().toString(16).slice(2, 10), atMs: snap(playhead), name: t("tl.cueName", { n: markers.filter((m) => m.kind === "cue").length + 1 }), kind: "cue" }])}><span className="mk cue" /> {t("tl.addCue")}</button>
+          <button className="btn sm" title={t("tl.setStartHint")} onClick={() => save({ ...tl, startMs: Math.min(snap(playheadNow()), (tl.endMs ?? tl.lengthMs) - beatMs / 2) })}><span className="flag start" /> {t("tl.setStart")}</button>
+          <button className="btn sm" title={t("tl.setEndHint")} onClick={() => save({ ...tl, endMs: Math.max(snap(playheadNow()), (tl.startMs ?? 0) + beatMs / 2) })}><span className="flag end" /> {t("tl.setEnd")}</button>
+          <button className="btn sm" title={t("tl.waitHint")} onClick={() => setMarkers([...markers, { id: Math.random().toString(16).slice(2, 10), atMs: snap(playheadNow()), name: t("tl.waitName", { n: markers.filter((m) => m.kind === "wait").length + 1 }), kind: "wait" }])}><span className="mk wait" /> {t("tl.addWait")}</button>
+          <button className="btn sm" title={t("tl.cueHint")} onClick={() => setMarkers([...markers, { id: Math.random().toString(16).slice(2, 10), atMs: snap(playheadNow()), name: t("tl.cueName", { n: markers.filter((m) => m.kind === "cue").length + 1 }), kind: "cue" }])}><span className="mk cue" /> {t("tl.addCue")}</button>
           {((tl.startMs ?? 0) > 0 || tl.endMs != null) && <button className="btn sm ghost" onClick={() => save({ ...tl, startMs: 0, endMs: null })}>{t("tl.clearRegion")}</button>}
         </div>
         <label className="row" style={{ gap: 6 }} title="Zoom"><Icon name="search" />
@@ -436,7 +453,7 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
                   <span className="tl-flag end" style={{ left: (tl.endMs ?? tl.lengthMs) * pxPerMs }} title={t("tl.setEnd")}
                     onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: "flag", which: "end" }); }} />
                   {markers.map((m) => (
-                    <span key={m.id} className={"tl-marker " + m.kind + (isMine && live.waiting != null && Math.abs(live.positionMs - m.atMs) < 30 && m.kind === "wait" ? " waiting" : "")}
+                    <span key={m.id} className={"tl-marker " + m.kind + (isMine && live.waiting != null && Math.abs((live.waitAt ?? -1e9) - m.atMs) < 30 && m.kind === "wait" ? " waiting" : "")}
                       style={{ left: m.atMs * pxPerMs }} title={(m.name ?? "") + " · " + t(m.kind === "wait" ? "tl.waitPoint" : "tl.cuePoint") + " · " + t("tl.markerHint")}
                       onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: "marker", id: m.id, startX: e.clientX, orig: m.atMs, moved: false }); }}
                       onDoubleClick={(e) => { e.stopPropagation(); const n = prompt(t("scenes.name"), m.name ?? ""); if (n != null) setMarkers(markers.map((x) => (x.id === m.id ? { ...x, name: n } : x))); }}
@@ -473,7 +490,7 @@ export function TimelineEditor({ embedded = false }: { embedded?: boolean }) {
               {(tl.startMs ?? 0) > 0 && <div className="tl-outside" style={{ left: 160, width: (tl.startMs ?? 0) * pxPerMs }} />}
               {tl.endMs != null && <div className="tl-outside" style={{ left: 160 + tl.endMs * pxPerMs, width: Math.max(0, (tl.lengthMs - tl.endMs) * pxPerMs) }} />}
               {markers.filter((m) => m.kind === "wait").map((m) => <div key={m.id} className="tl-waitline" style={{ left: 160 + m.atMs * pxPerMs }} />)}
-              <div className="tl-playhead" style={{ left: 160 + playhead * pxPerMs }} />
+              <Playhead mine={!!isMine} start={tl.startMs ?? 0} pxPerMs={pxPerMs} />
             </div>
           </div>
           <p className="hint" style={{ margin: "8px 0 0" }}>{t("tl.rowsHint")}</p>

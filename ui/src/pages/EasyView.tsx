@@ -3,11 +3,17 @@ import { api, throttle, type ColorRef, type EffectSettings } from "../api";
 import { contrast } from "../components/ColorPicker";
 import { Icon } from "../components/Icon";
 import { useT } from "../i18n";
-import { onLinux, useLive, useShow } from "../store";
+import { onLinux, useLiveSel, useShow } from "../store";
 
 // A short list of effects that look good without settings; own chases come on top.
 const QUICK_FX = ["rainbow-smooth", "rainbow-chase", "color-cycle", "chase-right", "bounce", "breathe-wave", "fire", "police",
   "disco", "sparkle", "christmas", "audio-beat-colors"];
+
+/** The live colours of the lamps; redraws on its own, not the whole page with its buttons. */
+function EasyPreview() {
+  const heads = useLiveSel((l) => l.heads.slice(0, 64));
+  return heads.length > 0 ? <div className="easy-preview">{heads.map((h, i) => <span key={i} style={{ background: h }} />)}</div> : null;
+}
 
 /**
  * Easy mode: big buttons for a phone or for someone who just wants to use the light. Also the locked
@@ -16,7 +22,10 @@ const QUICK_FX = ["rainbow-smooth", "rainbow-chase", "color-cycle", "chase-right
 export function EasyView({ locked, onFull, onHelp }: { locked: boolean; onFull: () => void; onHelp: () => void }) {
   const t = useT();
   const { full, boot } = useShow();
-  const { output, music, timeline, heads } = useLive();
+  // only what this page shows (the phone page): it redraws when that changes, not 20x a second
+  const output = useLiveSel((l) => ({ connected: l.output.connected, name: l.output.name, fault: l.output.fault }));
+  const bpm = useLiveSel((l) => Math.round(l.music.bpm));
+  const timeline = useLiveSel((l) => ({ id: l.timeline.id, playing: l.timeline.playing, waiting: l.timeline.waiting }));
   const s = full!.state;
   const easy = full!.settings.easy ?? { colors: true, effects: true, groups: true, timelines: true, music: true, strobe: true };
   const [target, setTarget] = useState("");   // "" = all lamps, else group id
@@ -79,9 +88,7 @@ export function EasyView({ locked, onFull, onHelp }: { locked: boolean; onFull: 
       </header>
 
       {/* live preview of the lamps */}
-      {heads.length > 0 && (
-        <div className="easy-preview">{heads.slice(0, 64).map((h, i) => <span key={i} style={{ background: h }} />)}</div>
-      )}
+      <EasyPreview />
 
       <div className="easy-main">
         <button className="btn easy-big on" onClick={() => api.looks(ids, true)}><Icon name="power" size={24} />{t("top.on")}</button>
@@ -192,7 +199,7 @@ export function EasyView({ locked, onFull, onHelp }: { locked: boolean; onFull: 
           <h3>{t("nav.music")}</h3>
           <div className="easy-music">
             <button className="btn easy-tap" onClick={() => api.tap()}>TAP</button>
-            <div className="easy-bpm"><b>{music.bpm ? Math.round(music.bpm) : "–"}</b><span className="muted">BPM</span></div>
+            <div className="easy-bpm"><b>{bpm ? bpm : "–"}</b><span className="muted">BPM</span></div>
             <p className="hint">{t("easy.tapHint")}</p>
           </div>
         </section>

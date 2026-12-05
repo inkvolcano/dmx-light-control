@@ -82,7 +82,7 @@ public static class ChaseRenderer
     static int[] Shuffle(int k, long seed)
     {
         int[] o = Enumerable.Range(0, k).ToArray();
-        var r = new Random(unchecked((int)(seed * 2654435761L ^ 0x5bd1e995)));
+        var r = new SeededRandom(unchecked((int)(seed * 2654435761L ^ 0x5bd1e995)));
         for (int i = k - 1; i > 0; i--) { int j = r.Next(i + 1); (o[i], o[j]) = (o[j], o[i]); }
         return o;
     }

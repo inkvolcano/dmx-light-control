@@ -57,7 +57,7 @@ public static class EffectLibrary
         new("Willekeurig knipperen", ColorA | OnOff, (f, i) =>
         {
             long cyc = f.Ms / f.Period;
-            var rnd = new Random((int)((cyc * 997 + i * 131) & 0x7FFFFFFF));
+            var rnd = new SeededRandom((int)((cyc * 997 + i * 131) & 0x7FFFFFFF));
             return Lit(f.A(i), (f.Ms % f.Period) < f.On && rnd.Next(2) == 0);
         }),
         new("Strobo (wit)", OnOff, (f, i) => Lit(Light.White, (f.Ms % f.Period) < f.On)),
@@ -130,13 +130,13 @@ public static class EffectLibrary
         }),
         new("Willekeurig flitsen", Step, (f, i) =>
         {
-            var r = new Random((int)((f.Step * 7919 + i * 104729) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)((f.Step * 7919 + i * 104729) & 0x7FFFFFFF));
             double lvl = (r.Next(3) == 0) ? 1.0 : 0.0; // volgorde van r.Next() aanroepen niet wijzigen
             return new(f.Hue(r.Next(360)), lvl);
         }),
         new("Willekeurige kleuren", Step, (f, i) =>
         {
-            var r = new Random((int)((f.Step * 7919 + i * 104729) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)((f.Step * 7919 + i * 104729) & 0x7FFFFFFF));
             return new(f.Hue(r.Next(360)), 1.0);
         }),
 
@@ -152,7 +152,7 @@ public static class EffectLibrary
         }),
         new("Vuur", Step, (f, i) =>
         {
-            var r = new Random((int)(((f.Ms / 70) * 131 + i * 7919) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)(((f.Ms / 70) * 131 + i * 7919) & 0x7FFFFFFF));
             double hue = r.Next(0, 45);
             Light c = f.Hue(hue);
             return new(c, 0.45 + 0.55 * r.NextDouble());
@@ -181,13 +181,13 @@ public static class EffectLibrary
         {
             long cyc = f.Ms / (f.StepMs * 2L);
             double fr = (f.Ms % (f.StepMs * 2L)) / (f.StepMs * 2.0);
-            var r = new Random((int)((cyc * 7919 + i * 104729) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)((cyc * 7919 + i * 104729) & 0x7FFFFFFF));
             return new(Light.White, (r.Next(3) == 0) ? Math.Sin(Math.PI * fr) : 0.0);
         }),
         new("Sparkle (kleur A)", ColorA | Step, (f, i) =>
         {
             long cyc = f.Ms / f.StepMs;
-            var r = new Random((int)((cyc * 7919 + i * 104729) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)((cyc * 7919 + i * 104729) & 0x7FFFFFFF));
             return new(f.A(i), (r.Next(4) == 0) ? (1.0 - f.Frac) : 0.0);
         }),
         new("Zonsondergang", Step, (f, i) =>
@@ -220,7 +220,7 @@ public static class EffectLibrary
         }),
         new("Willekeurig A / B", ColorA | ColorB | Step, (f, i) =>
         {
-            var r = new Random((int)((f.Step * 7919 + i * 104729) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)((f.Step * 7919 + i * 104729) & 0x7FFFFFFF));
             return new(r.Next(2) == 0 ? f.A(i) : f.B, 1.0);
         }),
         new("Lopend licht regenboog", Step, (f, i) =>
@@ -249,7 +249,7 @@ public static class EffectLibrary
         {
             long slot = f.Ms / (f.StepMs * 3L);
             double fr = (f.Ms % (f.StepMs * 3L)) / (f.StepMs * 3.0);
-            var r = new Random((int)((slot * 7919) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)((slot * 7919) & 0x7FFFFFFF));
             bool strike = r.Next(3) == 0 && (fr < 0.06 || (fr > 0.12 && fr < 0.17));
             bool here = Noise(slot, i) > 0.3;
             return new(Light.White, strike && here ? 1.0 : 0.0);
@@ -279,7 +279,7 @@ public static class EffectLibrary
         }),
         new("Disco", Step, (f, i) =>
         {
-            var r = new Random((int)((f.Step * 104729 + i * 7919 + 17) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)((f.Step * 104729 + i * 7919 + 17) & 0x7FFFFFFF));
             bool on = r.Next(2) == 0;
             return new(f.Hue(r.Next(12) * 30), on ? 1.0 : 0.0);
         }),
@@ -300,7 +300,7 @@ public static class EffectLibrary
             new(f.Audio.BeatIndex % 2 == 0 ? f.A(i) : f.B, 0.35 + 0.65 * Math.Exp(-f.Audio.BeatPhase * 3))),
         new("Willekeurige kleur op de maat", Beat, (f, i) =>
         {
-            var r = new Random((int)((f.Audio.BeatIndex * 7919 + i * 104729) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)((f.Audio.BeatIndex * 7919 + i * 104729) & 0x7FFFFFFF));
             return new(f.Hue(r.Next(12) * 30), 0.6 + 0.4 * Math.Exp(-f.Audio.BeatPhase * 3));
         }),
         new("Lopend op de maat", Beat, (f, i) =>
@@ -359,13 +359,13 @@ public static class EffectLibrary
         }),
         new("Fonkelen op hoog", ColorA | EffectParams.Audio, (f, i) =>
         {
-            var r = new Random((int)(((f.Ms / 60) * 7919 + i * 104729) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)(((f.Ms / 60) * 7919 + i * 104729) & 0x7FFFFFFF));
             bool sparkle = r.NextDouble() < f.Audio.High * 0.6;
             return sparkle ? new(Light.White, 1.0) : new(f.A(i), 0.15 * f.Audio.Level);
         }),
         new("Vuur op geluid", EffectParams.Audio, (f, i) =>
         {
-            var r = new Random((int)(((f.Ms / 70) * 131 + i * 7919) & 0x7FFFFFFF));
+            var r = new SeededRandom((int)(((f.Ms / 70) * 131 + i * 7919) & 0x7FFFFFFF));
             Light c = f.Hue(r.Next(0, 45));
             return new(c, (0.15 + 0.85 * f.Audio.Level) * (0.55 + 0.45 * r.NextDouble()));
         }),

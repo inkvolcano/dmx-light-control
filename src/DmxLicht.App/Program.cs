@@ -260,12 +260,26 @@ static class Program
             o.SerializerOptions.PropertyNamingPolicy = Json.Compact.PropertyNamingPolicy;
         });
 
+        // the interface (~700 kB) and the show state go compressed to phones and tablets: a lot less over the
+        // Raspberry Pi's Wi-Fi. Brotli (what phones ask for) at its quick "optimal" level; gzip at its fastest.
+        builder.Services.AddResponseCompression();
+        builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Optimal);
+        builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+
         WebApplication app = builder.Build();
+        app.UseResponseCompression();
         app.UseWebSockets();
         if (Directory.Exists(webRoot))
         {
             app.UseDefaultFiles();
-            app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(webRoot) });
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                FileProvider = new PhysicalFileProvider(webRoot),
+                // files in assets/ have their content hash in the name: a phone keeps them until the next version.
+                // index.html is always asked again, so an update shows at once.
+                OnPrepareResponse = c => c.Context.Response.Headers.CacheControl =
+                    c.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "no-cache",
+            });
         }
         Api.Map(app, engine, audio, settings =>
         {
@@ -279,7 +293,7 @@ static class Program
             bool restart = settings.Port != engine.Show.Settings.Port || settings.PreventSleep != engine.Show.Settings.PreventSleep;
             return restart ? "restart" : settings.AllowNetwork != engine.Show.Settings.AllowNetwork ? "network" : null;
         });
-        app.MapFallbackToFile("index.html");
+        app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
         return app;
     }
 

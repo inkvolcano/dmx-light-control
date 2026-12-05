@@ -1,5 +1,5 @@
 import type { AppSettings } from "./api";
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { api, type Bootstrap, type ControlLive, type FullState, type MusicLive, type OutputStatus, type TimelineLive } from "./api";
 
 // Two separate stores so the 20x/s live colours don't re-render every page.
@@ -71,6 +71,37 @@ export const useShow = () => useSyncExternalStore(showStore.subscribe, showStore
 /** The Raspberry Pi / Linux build: no screen sync, songs, firewall button, USB power saving or self-update. */
 export const onLinux = () => showStore.get().boot?.platform === "linux";
 export const useLive = () => useSyncExternalStore(liveStore.subscribe, liveStore.get);
+
+/** Plain JSON values equal (the live data: strings, numbers, arrays, small objects). */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!same(a[i], b[i])) return false;
+    return true;
+  }
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (!same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  return true;
+}
+
+/**
+ * Only the part of the live data a component shows: it renders again only when that part changes. useLive()
+ * renders 20x a second whatever changed (the beat, a frame counter), which on a phone made whole pages - the
+ * timeline, the stage, the effects - redraw all the time.
+ */
+export function useLiveSel<T>(pick: (l: LiveSnapshot) => T): T {
+  const last = useRef<{ v: T } | null>(null);
+  const get = () => {
+    const v = pick(liveStore.get());
+    if (last.current && same(last.current.v, v)) return last.current.v;
+    last.current = { v };
+    return v;
+  };
+  return useSyncExternalStore(liveStore.subscribe, get);
+}
 
 // pairing: the pairing screen resolves this when the code was accepted
 let pairedResolve: (() => void) | null = null;

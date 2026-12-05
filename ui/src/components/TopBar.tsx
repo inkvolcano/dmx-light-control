@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, throttle } from "../api";
 import { useT } from "../i18n";
-import { useLive, useShow } from "../store";
+import { useLiveSel, useShow } from "../store";
 import { Icon } from "./Icon";
 import { NowButton } from "./LiveRail";
 
@@ -42,10 +42,18 @@ function StrobeSpeed({ value, onChange, title }: { value: number; onChange: (v: 
   );
 }
 
+/** The dot that pulses on the beat: the only part of the bar that changes all the time. */
+function BeatDot() {
+  const opacity = useLiveSel((l) => Math.round((1 - (l.music.beat - Math.floor(l.music.beat)) * 0.85) * 20) / 20);
+  return <span className="dot" style={{ opacity }} />;
+}
+
 export function TopBar({ rail }: { rail: boolean }) {
   const t = useT();
   const { full } = useShow();
-  const { output, music } = useLive();
+  // only what the bar shows: it redraws when the connection or the tempo changes, not 20x a second
+  const output = useLiveSel((l) => ({ connected: l.output.connected, name: l.output.name, reconnects: l.output.reconnects, fault: l.output.fault }));
+  const bpm = useLiveSel((l) => Math.round(l.music.bpm));
   const s = full?.state;
   const [bright, setBright] = useState(s?.brightnessPercent ?? 100);
   const [dragging, setDragging] = useState(false);
@@ -140,8 +148,8 @@ export function TopBar({ rail }: { rail: boolean }) {
       <button className="btn ghost icon-btn" title={t("top.redo")} aria-label={t("top.redo")} disabled={!full.redo} onClick={() => api.redo()}><Icon name="redo" /></button>
       {!rail && (s.music.syncEffects || s.music.modulation !== "none" || s.music.enabled) && (
         <span className="chip bpm-chip" title="TAP" onClick={() => api.tap()}>
-          <span className="dot" style={{ opacity: 1 - (music.beat - Math.floor(music.beat)) * 0.85 }} />
-          {music.bpm.toFixed(0)} BPM
+          <BeatDot />
+          {bpm} BPM
         </span>
       )}
       {update && <span className="chip ok clickable" title={t("upd.chipHint")} onClick={() => { try { localStorage.setItem("page", "settings"); } catch { /* ignore */ } location.reload(); }}>

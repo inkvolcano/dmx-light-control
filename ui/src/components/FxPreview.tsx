@@ -4,7 +4,7 @@ import { api, type EffectSettings } from "../api";
 // loops already fetched, per effect and the settings that change its look
 const cache = new Map<string, Promise<string[][]>>();
 const keyOf = (index: number, lamps: number, fx: EffectSettings) =>
-  [index, lamps, fx.colorA, fx.colorB, fx.stepMs, fx.onMs, fx.offMs, fx.delayMs, fx.colorPerLamp ? fx.lampColors.join("") : ""].join("|");
+  [index, lamps, fx.colorA, fx.colorB, fx.stepMs, fx.onMs, fx.offMs, fx.delayMs, fx.colorPerLamp ? (fx.lampColors ?? []).join("") : ""].join("|");
 const load = (index: number, lamps: number, key: string) => {
   let p = cache.get(key);
   if (!p) {

@@ -7,7 +7,7 @@ import { TimelineEditor, startTimelineDrag } from "./TimelinePage";
 import { Icon } from "../components/Icon";
 import { StageImageLayer, StageImageTools, pickStageImage } from "../components/StageImage";
 import { useT } from "../i18n";
-import { useLive, useShow } from "../store";
+import { useLiveSel, useShow } from "../store";
 
 interface Props {
   selected: string[];
@@ -106,7 +106,6 @@ function Stage({ full, selected, setSelected, info, tools, hint }: {
   const img = full.stageImage ?? null;
   useEffect(() => { if (!img) setEditImg(false); }, [img]);
   const editImage = () => (img ? setEditImg(true) : pickStageImage(ref.current, null, () => setEditImg(true)));
-  const { heads } = useLive();
   const ref = useRef<HTMLDivElement>(null);
   const base = useMemo(() => stagePositions(full.patch), [full.patch]);
   const [drag, setDrag] = useState<{ ids: string[]; dx: number; dy: number } | null>(null);
@@ -216,10 +215,7 @@ function Stage({ full, selected, setSelected, info, tools, hint }: {
           <div key={p.id} className={cls} style={{ left: pos.x * 100 + "%", top: pos.y * 100 + "%" }}
             onPointerDown={(e) => onFixtureDown(e, p.id)} title={`${p.name} · ${type?.model ?? p.typeId} · ${p.mode}`}>
             <div className="body">
-              {Array.from({ length: cells }, (_, c) => {
-                const col = info ? heads[info.firstHead + c] ?? "#000000" : "#000000";
-                return <div key={c} className="cell" style={{ background: col, boxShadow: glow(col) }} />;
-              })}
+              <LampCells first={info?.firstHead} cells={cells} />
             </div>
             <div className="label">{p.name}</div>
             <div className="addr mono">{p.address}</div>
@@ -234,6 +230,15 @@ function Stage({ full, selected, setSelected, info, tools, hint }: {
       )}
     </div>
   );
+}
+
+/**
+ * One lamp's cells in their live colours. Only these redraw when the light changes (20x a second while an effect
+ * runs); the stage itself, with its lamps, image and tools, stays put.
+ */
+function LampCells({ first, cells }: { first: number | undefined; cells: number }) {
+  const cols = useLiveSel((l) => Array.from({ length: cells }, (_, c) => (first != null ? l.heads[first + c] ?? "#000000" : "#000000")));
+  return <>{cols.map((col, c) => <div key={c} className="cell" style={{ background: col, boxShadow: glow(col) }} />)}</>;
 }
 
 function glow(hex: string) {

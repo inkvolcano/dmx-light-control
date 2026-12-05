@@ -5,7 +5,7 @@ import {
   emptyStep, newId, order, render, TEMPLATES, template, tools, withColumns,
 } from "../chase";
 import { useT } from "../i18n";
-import { useLive, useShow } from "../store";
+import { liveStore, useLiveSel, useShow } from "../store";
 import { ColorInput, contrast } from "./ColorPicker";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
@@ -23,7 +23,8 @@ const BEATS = [0.25, 0.5, 1, 2, 4, 8];
 export function ChaseEditor({ initial, target: initialTarget, onClose }: { initial: CustomChase; target: string; onClose: () => void }) {
   const t = useT();
   const { full, boot } = useShow();
-  const live = useLive();
+  // the editor shows only whether a beat is heard; the preview reads the live data itself (no redraw 20x a second)
+  const beatOk = useLiveSel((l) => !!(l.music?.following || l.music?.listening));
   const [c, setC] = useState<CustomChase>(initial);
   const [history, setHistory] = useState<CustomChase[]>([]);
   const [future, setFuture] = useState<CustomChase[]>([]);
@@ -104,7 +105,6 @@ export function ChaseEditor({ initial, target: initialTarget, onClose }: { initi
   });
 
   // ------------------------------------------------ preview (drawn directly, 60x per second)
-  const liveRef = useRef(live); liveRef.current = live;
   const stripRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
@@ -118,7 +118,7 @@ export function ChaseEditor({ initial, target: initialTarget, onClose }: { initi
       if (pausedRef.current) { if (!pausedAt) pausedAt = now; return; }
       if (pausedAt) { pauseTotal += now - pausedAt; pausedAt = 0; }
       const ms = now - t0 - pauseTotal;
-      const m = liveRef.current.music;
+      const m = liveStore.get().music;
       const bpm = m?.bpm && m.bpm > 20 ? m.bpm : 120;
       const beat = m?.following || m?.listening ? m.beat : (ms * bpm) / 60000;
       const { colors, steps } = render(cRef.current, ms, previewLamps, beat, m?.levels?.level ?? 1);
@@ -360,7 +360,7 @@ export function ChaseEditor({ initial, target: initialTarget, onClose }: { initi
                     </span>
                   ))}
                 </div>
-                {!live.music?.following && !live.music?.listening && <p className="hint">{t("ch.syncNoBeat")}</p>}
+                {!beatOk && <p className="hint">{t("ch.syncNoBeat")}</p>}
               </Setting>
             ) : (
               <Setting label={t("ch.stepTime")} help="ch.stepTimeHelp">

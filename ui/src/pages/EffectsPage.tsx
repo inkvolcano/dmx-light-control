@@ -10,7 +10,7 @@ import { Help } from "../components/Help";
 import { Icon } from "../components/Icon";
 import { ScreenSyncPanel } from "../components/ScreenSyncPanel";
 import { useT } from "../i18n";
-import { onLinux, useLive, useShow } from "../store";
+import { onLinux, useLiveSel, useShow } from "../store";
 
 // Grouping for the category filter. Effects not listed here show under "All" only.
 const categories: Record<string, string[]> = {
@@ -50,6 +50,16 @@ export function EffectsPage() {
   return <EffectsPanel />;
 }
 
+/** The default colour per lamp (the app sends only the colours that differ, from the start). */
+const LAMP_DEFAULTS = ["#00FF00", "#FF0000", "#0000FF", "#FFFF00", "#FF00FF", "#00FFFF"];
+const lampDefault = (i: number) => LAMP_DEFAULTS[i % 6];
+
+/** The lamps' live colours in a strip; redraws on its own, not the whole effects panel with its tiles. */
+function LiveStrip() {
+  const heads = useLiveSel((l) => l.heads);
+  return <>{(heads.length ? heads : ["#000000"]).map((h, i) => <div key={i} style={{ background: h }} />)}</>;
+}
+
 /**
  * Effects: pick one, its colours and speed. With lamps chosen on the stage (`selected`) the effect runs on
  * those lamps only; otherwise on all lamps (or on the group chosen at "for").
@@ -57,7 +67,6 @@ export function EffectsPage() {
 export function EffectsPanel({ selected = [], onDrag, requireSelection = false }: { selected?: string[]; onDrag?: DragStart; requireSelection?: boolean }) {
   const t = useT();
   const { full, boot } = useShow();
-  const { heads } = useLive();
   const [cat, setCat] = useState("all");
   const [query, setQuery] = useState("");
   const [local, setLocal] = useState<EffectSettings | null>(null);
@@ -149,7 +158,7 @@ export function EffectsPanel({ selected = [], onDrag, requireSelection = false }
             ? <button className="btn off active" onClick={stop}><Icon name="stop" /> {t("fx.stop")}</button>
             : <button className="btn primary" onClick={() => send(fx, true)}><Icon name="play" /> {t("fx.start")}</button>}
           <div className="preview-strip fx-set-strip" title={t("fx.preview")}>
-            {(heads.length ? heads : ["#000000"]).map((h, i) => <div key={i} style={{ background: h }} />)}
+            <LiveStrip />
           </div>
         </div>
         {screen ? (
@@ -179,13 +188,13 @@ export function EffectsPanel({ selected = [], onDrag, requireSelection = false }
                 {fx.colorPerLamp && uses.has("ColorA") && (
                   <div className="lampcolors">
                     {Array.from({ length: Math.max(full!.rig.heads, 1) }, (_, i) => {
-                      const c = fx.lampColors[i] ?? "#FFFFFF";
+                      const c = fx.lampColors?.[i] ?? lampDefault(i);
                       return (
                         <label key={i} className="colorbtn" style={{ background: c, color: contrast(c) }}>
                           {i + 1}
                           <ColorInput value={c} onPick={(hex) => {
-                            const lc = [...fx.lampColors];
-                            while (lc.length <= i) lc.push("#FFFFFF");
+                            const lc = [...(fx.lampColors ?? [])];
+                            while (lc.length <= i) lc.push(lampDefault(lc.length));
                             lc[i] = hex;
                             send({ ...fx, lampColors: lc });
                           }} />

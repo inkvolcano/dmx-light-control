@@ -28,8 +28,11 @@ popd
 
 echo [2/4] App publiceren (zelfstandig, %RID%)...
 if exist publish\_linux-%VERSION% rmdir /s /q publish\_linux-%VERSION%
+rem Zonder compressie in het bestand: de tar.gz pakt al in, en zo leest de Pi de onderdelen direct van de SD-kaart
+rem in plaats van ze bij elke start uit te pakken in het geheugen (sneller starten, tientallen MB minder RAM).
+rem ReadyToRun: de app-code is vooraf gecompileerd, zodat de Pi bij het starten niet alles zelf hoeft te compileren.
 dotnet publish src\DmxLicht.App -f net9.0 -c Release -r %RID% --self-contained true ^
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true ^
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true ^
   -p:DebugType=none -p:Version=%VERSION% -o %STAGE% --nologo -v q || goto fail
 
 echo [3/4] Installatiebestanden...

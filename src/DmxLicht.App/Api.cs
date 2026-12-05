@@ -505,7 +505,7 @@ static class Api
         api.MapPost("/bpm", (BpmRequest r) => { engine.Beat.SetBpm(r.Bpm, engine.Ms); return Results.Ok(new { bpm = engine.Beat.Bpm }); });
 
         api.MapGet("/bootstrap", () => Results.Json(Bootstrap(engine), Json.Compact));
-        api.MapGet("/state", () => Results.Json(State(engine), Json.Compact));
+        api.MapGet("/state", () => Results.Bytes(engine.Read(s => JsonSerializer.SerializeToUtf8Bytes(StateDto(engine, s), Json.Compact)), "application/json"));
 
         // ---------- patch ----------
         api.MapPut("/patch", (List<PatchedFixture> patch) =>
@@ -1278,12 +1278,62 @@ static class Api
             return (Dmx.Clamp(p.Universe), p.Address, m?.Footprint ?? 1);
         });
 
+    /// <summary>
+    /// What every open screen gets, made once and shared: the full state after a change, and the live colours. Before,
+    /// each phone had the whole show serialised for itself (twice, inside the engine lock, so the light waited) and
+    /// its own live message built - with a few phones on a Raspberry Pi that added up.
+    /// </summary>
+    sealed class UiFeed
+    {
+        readonly LightEngine engine;
+        readonly object stateGate = new(), liveGate = new();
+        int version, builtVersion = -1;
+        byte[] stateMessage, liveMessage;
+        long liveAt = long.MinValue;
+
+        public UiFeed(LightEngine engine)
+        {
+            this.engine = engine;
+            engine.Changed += () => Interlocked.Increment(ref version);
+        }
+
+        public int Version => Volatile.Read(ref version);
+
+        /// <summary>The "state" message for the current version (serialised once, inside the lock: a consistent show).</summary>
+        public byte[] State(out int v)
+        {
+            lock (stateGate)
+            {
+                v = Volatile.Read(ref version);
+                if (v != builtVersion || stateMessage == null)
+                {
+                    stateMessage = engine.Read(s => JsonSerializer.SerializeToUtf8Bytes(new { type = "state", state = StateDto(engine, s) }, Json.Compact));
+                    builtVersion = v;
+                }
+                return stateMessage;
+            }
+        }
+
+        /// <summary>The "live" message, made at most once per 40 ms however many screens are open.</summary>
+        public byte[] Live(Func<byte[]> build)
+        {
+            lock (liveGate)
+            {
+                long now = engine.Ms;
+                if (liveMessage == null || now - liveAt >= 40) { liveMessage = build(); liveAt = now; }
+                return liveMessage;
+            }
+        }
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LightEngine, UiFeed> feeds = new();
+
     /// <summary>Pushes the full state when it changes and live colours ~20x per second.</summary>
     static async Task LiveLoop(WebSocket ws, LightEngine engine, AudioInput audio, CancellationToken ct)
     {
-        int version = 0, sent = -1;
-        void OnChanged() => Interlocked.Increment(ref version);
-        engine.Changed += OnChanged;
+        UiFeed feed = feeds.GetValue(engine, e => new UiFeed(e));
+        int sent = -1, lastSize = 0;
+        long lastStateAt = long.MinValue / 2;
         _ = Task.Run(async () =>
         {
             var buf = new byte[1024];
@@ -1294,50 +1344,52 @@ static class Api
         {
             while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
             {
-                int v = Volatile.Read(ref version);
-                if (v != sent)
+                // a big show (long timelines) goes at most 4x a second while something is dragged; the last change
+                // always follows. Before, a slider drag sent the whole show 20x a second to every phone.
+                if (feed.Version != sent && engine.Ms - lastStateAt >= (lastSize > 100_000 ? 250 : 0))
                 {
-                    sent = v;
-                    await Send(ws, new { type = "state", state = State(engine) }, ct);
+                    byte[] state = feed.State(out sent);
+                    lastSize = state.Length;
+                    lastStateAt = engine.Ms;
+                    await ws.SendAsync(state, WebSocketMessageType.Text, true, ct);
                 }
-                var (frameNow, heads) = engine.Snapshot();
-                IDmxOutput o = engine.Output;
-                long now = engine.Ms;
-                var music = new
-                {
-                    levels = engine.Audio,
-                    bpm = Math.Round(engine.Beat.Bpm, 1),
-                    beat = engine.Beat.Position(now),
-                    following = now - engine.Beat.LastAudioBeatMs < 3000,
-                    listening = audio.Running,
-                    error = audio.Error,
-                };
-                TimelinePlayer tp = engine.Timeline;
-                var timeline = new { id = tp.TimelineId, playing = tp.Playing, positionMs = Math.Round(tp.PositionMs), waiting = tp.WaitingAt?.Name ?? (tp.WaitingAt != null ? "" : null) };
-                var outputs = (o as MultiOutput)?.All;
-                var (testCh, testExcl, walk) = engine.TestInfo();
-                var test = new { channels = testCh, exclusive = testExcl, walk };
-                var (osc, midi, _) = Program.Controls;
-                var control = osc == null ? null : new
-                {
-                    osc = new { port = osc.Port, error = osc.Error, last = osc.Last == null ? null : osc.Last.Address + " " + string.Join(" ", osc.Last.Args) },
-                    midi = new { device = midi.Device, error = midi.Error, last = midi.Last, learning = midi.Learning, learned = midi.Learned },
-                };
-                string frame = Convert.ToBase64String(frameNow, 1, frameNow.Length - 1);   // all universes
-                await Send(ws, new { type = "live", heads, output = o.Diagnostics, outputs, music, timeline, test, frame, control }, ct);
+                await ws.SendAsync(feed.Live(() => LiveMessage(engine, audio)), WebSocketMessageType.Text, true, ct);
                 await Task.Delay(50, ct);
             }
         }
         catch (OperationCanceledException) { }
         catch (WebSocketException) { }
         catch (Exception ex) { Log.Write("Live-verbinding met de interface gestopt: " + ex.Message); }   // the UI reconnects by itself
-        finally { engine.Changed -= OnChanged; }
     }
 
-    static Task Send(WebSocket ws, object msg, CancellationToken ct)
+    /// <summary>Live colours, output, sound, timeline, test page and control status for the screens.</summary>
+    static byte[] LiveMessage(LightEngine engine, AudioInput audio)
     {
-        byte[] data = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(msg, Json.Compact));
-        return ws.SendAsync(data, WebSocketMessageType.Text, true, ct);
+        var (frameNow, heads) = engine.Snapshot();
+        IDmxOutput o = engine.Output;
+        long now = engine.Ms;
+        var music = new
+        {
+            levels = engine.Audio,
+            bpm = Math.Round(engine.Beat.Bpm, 1),
+            beat = engine.Beat.Position(now),
+            following = now - engine.Beat.LastAudioBeatMs < 3000,
+            listening = audio.Running,
+            error = audio.Error,
+        };
+        TimelinePlayer tp = engine.Timeline;
+        var timeline = new { id = tp.TimelineId, playing = tp.Playing, positionMs = Math.Round(tp.PositionMs), waiting = tp.WaitingAt?.Name ?? (tp.WaitingAt != null ? "" : null) };
+        var outputs = (o as MultiOutput)?.All;
+        var (testCh, testExcl, walk) = engine.TestInfo();
+        var test = new { channels = testCh, exclusive = testExcl, walk };
+        var (osc, midi, _) = Program.Controls;
+        var control = osc == null ? null : new
+        {
+            osc = new { port = osc.Port, error = osc.Error, last = osc.Last == null ? null : osc.Last.Address + " " + string.Join(" ", osc.Last.Args) },
+            midi = new { device = midi.Device, error = midi.Error, last = midi.Last, learning = midi.Learning, learned = midi.Learned },
+        };
+        string frame = Convert.ToBase64String(frameNow, 1, frameNow.Length - 1);   // all universes
+        return JsonSerializer.SerializeToUtf8Bytes(new { type = "live", heads, output = o.Diagnostics, outputs, music, timeline, test, frame, control }, Json.Compact);
     }
 
     // ---------- DTOs ----------
@@ -1370,10 +1422,10 @@ static class Api
     /// The show for the UI, serialised inside the engine lock: the render thread (timeline, flash) and other
     /// requests change these lists, and serialising live objects outside the lock could tear or throw.
     /// </summary>
-    static JsonElement State(LightEngine engine) => engine.Read(s =>
+    static object StateDto(LightEngine engine, ShowFile s)
     {
         Rig rig = engine.Rig;
-        return JsonSerializer.SerializeToElement(new
+        return new
         {
             name = s.Name,
             undo = engine.UndoCount,
@@ -1407,6 +1459,6 @@ static class Api
                 usedPerUniverse = Enumerable.Range(1, rig.Universes).Select(rig.UsedIn),
                 heads = rig.Heads.Count,
             },
-        }, Json.Compact);
-    });
+        };
+    }
 }
