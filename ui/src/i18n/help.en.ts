@@ -616,7 +616,7 @@ Let the light do things by itself at set moments.
   "phone.qrName": "QR with fixed name",
   "phone.qrIp": "QR with IP address",
   "phone.pairing": "Pair phones first",
-  "phone.pairingHelp": "Only paired phones and tablets may control the light. Pairing happens automatically with the QR code, or with the 6-digit code. Each code works once. Trigger links (with key), Companion, OSC and Home Assistant keep working.",
+  "phone.pairingHelp": "Only paired phones and tablets may control the light. Pairing happens automatically with the QR code, or with the 6-digit code. The code stays the same, also after a restart; New code makes a different one (paired devices stay paired). Trigger links (with key), Companion, OSC and Home Assistant keep working.",
   "phone.code": "Pairing code",
   "phone.newCode": "New code",
   "phone.noPairingWarn": "Anyone on this Wi-Fi network can now control the light.",

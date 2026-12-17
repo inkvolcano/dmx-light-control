@@ -626,7 +626,7 @@ Laat het licht vanzelf iets doen op vaste momenten.
   "phone.qrName": "QR met vaste naam",
   "phone.qrIp": "QR met IP-adres",
   "phone.pairing": "Telefoons eerst koppelen",
-  "phone.pairingHelp": "Alleen gekoppelde telefoons en tablets mogen het licht bedienen. Koppelen gaat vanzelf met de QR-code, of met de 6-cijferige code. Elke code werkt één keer. Trigger-links (met sleutel), Companion, OSC en Home Assistant werken gewoon door.",
+  "phone.pairingHelp": "Alleen gekoppelde telefoons en tablets mogen het licht bedienen. Koppelen gaat vanzelf met de QR-code, of met de 6-cijferige code. De code blijft hetzelfde, ook na een herstart; met Nieuwe code maak je een andere (gekoppelde apparaten blijven gekoppeld). Trigger-links (met sleutel), Companion, OSC en Home Assistant werken gewoon door.",
   "phone.code": "Koppelcode",
   "phone.newCode": "Nieuwe code",
   "phone.noPairingWarn": "Iedereen op dit wifi-netwerk kan nu het licht bedienen.",

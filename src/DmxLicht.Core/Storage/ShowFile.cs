@@ -53,6 +53,11 @@ public sealed class AppSettings
     public string HostName { get; set; } = "dmxlicht";
     /// <summary>Paired phones and tablets (managed by the pairing endpoints, never by a settings save).</summary>
     public List<PairedDevice> Devices { get; set; } = new();
+    /// <summary>
+    /// The 6-digit pairing code. Fixed: it stays the same after pairing a device and after a restart, until someone
+    /// makes a new one. Never sent with the settings; managed by the pairing endpoints only.
+    /// </summary>
+    public string PairCode { get; set; }
 
     public int DongleIntervalMs => DongleSpeed switch { 0 => 125, 2 => 40, _ => 60 };
 }

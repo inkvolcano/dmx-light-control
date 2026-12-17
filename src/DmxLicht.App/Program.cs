@@ -119,6 +119,7 @@ static class Program
 
         var saver = new AutoSaver(engine, ShowFile.DefaultPath);
         engine.Changed += saver.Touch;
+        Pairing.Init(engine);
 
         engine.UseTimelineClock(t => SongClock.For(t, AudioDir));
 
@@ -211,7 +212,7 @@ static class Program
 
     /// <summary>
     /// Linux (no screen of its own): the pairing code for phones and tablets goes to the console (the service's
-    /// journal) and to koppelcode.txt in the data folder, and again every time it changes (codes are single-use).
+    /// journal) and to koppelcode.txt in the data folder, and again when someone makes a new one.
     /// </summary>
     static void ShowPairingCode()
     {

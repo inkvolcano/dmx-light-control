@@ -229,6 +229,7 @@ static class Api
                 c.Settings.OperatorPin = null;
                 if (c.Settings.Mqtt != null) c.Settings.Mqtt.Password = null;
                 c.Settings.Devices = new();
+                c.Settings.PairCode = null;
                 return c.ToJson();
             }));
             ms.Position = 0;
@@ -930,6 +931,7 @@ static class Api
                 settings.OperatorPin = s.Settings.OperatorPin;   // only changed via /lock/setup
                 settings.Locked = s.Settings.Locked;
                 settings.Devices = s.Settings.Devices;   // managed by the pairing endpoints only
+                settings.PairCode = s.Settings.PairCode;
                 // the web server cannot listen outside 1..65535: such a port would keep the app from starting
                 if (settings.Port is < 1 or > 65535) settings.Port = s.Settings.Port;
                 settings.Mqtt ??= s.Settings.Mqtt ?? new MqttSettings();
@@ -1264,6 +1266,7 @@ static class Api
         c.OperatorPin = null;
         bool hasMqttPassword = !string.IsNullOrEmpty(c.Mqtt?.Password);
         foreach (PairedDevice d in c.Devices ?? new()) d.TokenHash = null;   // secrets stay on the server
+        c.PairCode = null;
         if (c.Mqtt != null) c.Mqtt.Password = null;   // never to the UI
         var node = JsonSerializer.SerializeToNode(c, Json.Compact)!.AsObject();
         node["hasPin"] = hasPin;

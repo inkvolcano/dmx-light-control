@@ -45,7 +45,8 @@ DE WEBPAGINA OPENEN EN KOPPELEN
 - Een nieuw apparaat vraagt om de koppelcode (6 cijfers). Die staat:
      sudo cat /var/lib/dmx-light-control/koppelcode.txt
      journalctl -u dmx-light-control | grep -i koppelcode
-  Elke code werkt een keer; daarna staat er vanzelf een nieuwe in het bestand.
+  De code is vast: hij blijft hetzelfde na koppelen en na een herstart. Een nieuwe maken kan in de
+  app (Instellingen > Telefoon of tablet > Nieuwe code); gekoppelde apparaten blijven gekoppeld.
 - Een browser op de Pi zelf (http://localhost:5150) hoeft niet te koppelen.
 - De vaste naam (Instellingen > Telefoon of tablet) werkt ook: http://dmxlicht.local:5150.
   De Pi is daarnaast altijd bereikbaar als http://<naam-van-de-pi>.local:5150.

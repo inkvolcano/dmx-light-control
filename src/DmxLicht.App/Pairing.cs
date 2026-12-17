@@ -8,20 +8,37 @@ namespace DmxLicht.App;
 /// <summary>
 /// Pairing phones and tablets: a 6-digit code (also inside the QR code) turns into a long secret in a cookie on
 /// that device. Without it, devices on the network get only the pairing screen. This PC itself, trigger links
-/// with the key, and Companion (key) are always allowed. Codes are single-use; guessing is rate-limited.
+/// with the key, and Companion (key) are always allowed. The code is fixed (saved in the settings): it stays the
+/// same after pairing and after a restart, until "New code". Guessing is rate-limited.
 /// </summary>
 static class Pairing
 {
     public const string Cookie = "dmxdev";
     static string code = NewCodeValue();
+    static LightEngine owner;
     static readonly GuessLimiter attempts = new(8, TimeSpan.FromMinutes(1));
 
     public static string Code => code;
     /// <summary>Raised with the new code (the Linux build shows it in the journal and in koppelcode.txt).</summary>
     public static event Action<string> CodeChanged;
+
+    /// <summary>At start: the saved code, or a new one that is saved. Before, every start and every pairing made a new code.</summary>
+    public static void Init(LightEngine engine)
+    {
+        owner = engine;
+        string saved = engine.Read(s => s.Settings.PairCode);
+        if (IsValid(saved)) code = saved;
+        else Save(code);
+    }
+
+    static bool IsValid(string c) => c is { Length: 6 } && c.All(char.IsAsciiDigit);
+    static void Save(string c) => owner?.Change(s => s.Settings.PairCode = c, undoable: false);
+
+    /// <summary>A new code ("New code"): devices paired before stay paired, the old code stops working.</summary>
     public static string NewCode()
     {
         code = NewCodeValue();
+        Save(code);
         CodeChanged?.Invoke(code);
         return code;
     }
@@ -56,7 +73,6 @@ static class Pairing
         string token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var dev = new PairedDevice { Name = string.IsNullOrWhiteSpace(name) ? "Telefoon" : name.Trim()[..Math.Min(60, name.Trim().Length)], TokenHash = Hash(token) };
         engine.Change(s => { s.Settings.Devices ??= new(); s.Settings.Devices.Add(dev); }, undoable: false);
-        NewCode();   // single use
         attempts.Succeeded(who);
         DmxLicht.Core.Log.Write("Apparaat gekoppeld: " + dev.Name + " (" + ip + ")");
         return (token, null);

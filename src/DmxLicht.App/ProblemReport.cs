@@ -53,6 +53,7 @@ static class ProblemReport
                 c.Settings.OperatorPin = string.IsNullOrEmpty(c.Settings.OperatorPin) ? null : "(verborgen)";
                 if (c.Settings.Control != null) c.Settings.Control.TriggerKey = "(verborgen)";
                 if (!string.IsNullOrEmpty(c.Settings.Mqtt?.Password)) c.Settings.Mqtt.Password = "(verborgen)";
+                if (!string.IsNullOrEmpty(c.Settings.PairCode)) c.Settings.PairCode = "(verborgen)";
                 return JsonSerializer.Serialize(c, Json.Options);
             }));
         }
